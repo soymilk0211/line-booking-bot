@@ -1,0 +1,44 @@
+"""預約前 N 小時提醒排程函式（可由 Cloud Scheduler 呼叫 /tasks/remind）。"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Callable
+
+from . import messages
+from .config import now_taipei
+from .line_client import LineMessagingClient
+from .models import ShopConfig
+from .repo import BookingRepo
+
+
+def run_reminders(
+    repo: BookingRepo,
+    line_client: LineMessagingClient,
+    cfg: ShopConfig,
+    now: datetime | None = None,
+    hours_before: float | None = None,
+    now_fn: Callable[[], datetime] = now_taipei,
+) -> dict:
+    """找出距離開始時間 <= hours_before 小時、已確認且尚未提醒的預約，逐一推播提醒並標記已提醒。"""
+    current = (now or now_fn()).astimezone(cfg.tz)
+    hours = float(hours_before if hours_before is not None else cfg.reminder_hours_before)
+    targets = repo.list_upcoming_for_reminder(current, hours_before=hours)
+
+    sent_ids: list[str] = []
+    failed_ids: list[str] = []
+    for booking in targets:
+        msg = messages.reminder_message(cfg.shop_name, booking)
+        ok = line_client.push(booking.user_id, [msg])
+        if ok:
+            repo.mark_reminded(booking.booking_id, current)
+            sent_ids.append(booking.booking_id)
+        else:
+            failed_ids.append(booking.booking_id)
+
+    return {
+        "checked": len(targets),
+        "sent": len(sent_ids),
+        "failed": len(failed_ids),
+        "booking_ids": sent_ids,
+        "failed_ids": failed_ids,
+    }

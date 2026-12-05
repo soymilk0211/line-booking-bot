@@ -1,0 +1,13 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.log
+*.db
+*.sqlite
+.DS_Store
+# 內部文件，不公開
+CL*.md
+TEST_RESULT.md

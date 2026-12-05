@@ -1,0 +1,36 @@
+shop_name: "範例髮廊（虛構）"
+timezone: "Asia/Taipei"
+slot_interval_minutes: 30
+booking_days_ahead: 14
+reminder_hours_before: 24
+capacity: 1
+
+# 營業時間（週一 mon ~ 週日 sun；null 表示固定公休）
+business_hours:
+  mon: ["10:00", "20:00"]
+  tue: null
+  wed: ["10:00", "20:00"]
+  thu: ["10:00", "20:00"]
+  fri: ["10:00", "21:00"]
+  sat: ["10:00", "21:00"]
+  sun: ["11:00", "18:00"]
+
+# 特定公休日（國定假日或臨時店休，YYYY-MM-DD）
+closed_dates:
+  - "2026-01-01"
+  - "2026-02-17"
+
+# 服務清單
+services:
+  - id: "cut"
+    name: "洗剪造型"
+    duration_minutes: 60
+    price: 800
+  - id: "color"
+    name: "質感染髮"
+    duration_minutes: 120
+    price: 2500
+  - id: "spa"
+    name: "頭皮舒壓護理"
+    duration_minutes: 45
+    price: 1200
