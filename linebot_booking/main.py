@@ -98,8 +98,12 @@ def create_booking_router(
                 handler = booking_flow.handle_standalone if standalone_menu else booking_flow.try_handle
                 msgs = await asyncio.to_thread(handler, user_id, text_or_data)
                 if msgs and reply_token:
-                    await asyncio.to_thread(line_client.reply, reply_token, msgs)
-                    handled += 1
+                    ok = await asyncio.to_thread(line_client.reply, reply_token, msgs)
+                    if not ok and user_id:  # reply 失敗（token 過期、LINE 5xx）：改用 push 補發，避免客人收不到確認
+                        log.warning("reply 失敗，改用 push 補發")
+                        ok = await asyncio.to_thread(line_client.push, user_id, msgs)
+                    if ok:
+                        handled += 1
             except Exception:
                 seen_events.pop(event_id, None)  # 失敗的事件允許 LINE 重送後再處理
                 log.exception("處理 LINE 事件失敗")

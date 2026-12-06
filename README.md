@@ -82,7 +82,7 @@ Bot   Sample Hair Studio | Choose…    Bot   【範例髮廊｜選擇服務】�
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 155 個測試
+.venv/bin/python -m pytest -q                        # 約 250 個測試
 .venv/bin/python -m linebot_booking.demo             # 假資料 demo
 
 # 本機展示（不連 LINE、資料不落地）：
@@ -139,6 +139,9 @@ for uid, _type, text, token in parse_line_events(payload):
 - **濫用**：每位客人同時最多 `max_active_bookings_per_user`（預設 3）筆未來預約；對話 session 數量有上限。
 - **儲存**：CSV 寫入使用唯一暫存檔名＋檔案鎖，同機多個 worker 搶同一時段只會成功一筆（以兩個程序實測）。
 - **語言模型備援**：只回傳白名單意圖，即使模型被提示注入而「完全聽從」，也無法取消他人預約、無法在沒有流程時確認、無法回覆折扣等承諾。
+- **超長輸入**：指令比對只處理 200 字以內的文字，並以線性時間去除結尾標點；5000 字的空白／標點洗版不會拖慢服務。
+- **儲存層**：試算表公式起始字元（`= + - @`、Tab、換行）加前綴，且寫入／讀回可逆，使用者識別碼不會被混淆。
+- **回覆失敗**：LINE reply 失敗時改用 push 補發確認訊息。
 - 不公開 `/docs`、`/redoc`、`/openapi.json`。
 
 沒做／沒測：沒有第三方滲透測試；未對真實 LINE、真實 Google Sheets、真實語言模型供應商測試；多實例（跨機器）仍須共用儲存才安全，事件去重與 session 只存在單一程序記憶體（重放過期的已簽章封包仍可能被再處理一次，目前流程大多冪等）；全店語言模型限流可被多個帳號耗盡（僅退回雙語提示）；Google Sheets 競態只用假物件測過。
@@ -237,7 +240,7 @@ For phrases keywords can't catch ("could I get a trim next week?"), a model can 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 155 tests
+.venv/bin/python -m pytest -q                        # ~250 tests
 .venv/bin/python -m linebot_booking.demo             # fictional-data demo
 
 # Local demo (no LINE calls, nothing persisted):
@@ -253,7 +256,7 @@ Shop settings live in `config.yaml` (timezone fixed to `Asia/Taipei`; `business_
 To embed in an existing bot, call `BookingFlow.try_handle(user_id, text)` first; `None` means "not a booking message", so hand it back to your own handler (see the Chinese section for a snippet).
 
 ## Security
-Covered by automated tests in `tests/test_security_*.py` (fake data, local mocks only): constant-time signature check with fail-closed secrets, 1 MB body cap before verification (413), malformed JSON handled as 400, owner-only cancel/list, server-side date/time validation, per-customer active-booking cap (default 3), bounded session table, unique temp files plus a file lock for CSV (two-process race tested), prompt-injection resistance of the optional LLM fallback (whitelisted intents only), and no public API docs. Not done / not tested: no third-party penetration test; real LINE, Google Sheets and LLM providers were never contacted; multi-machine deployments still need shared storage; event de-dup and sessions live in one process's memory.
+Covered by automated tests in `tests/test_security_*.py` (fake data, local mocks only): constant-time signature check with fail-closed secrets, 1 MB body cap before verification (413), malformed JSON handled as 400, owner-only cancel/list, server-side date/time validation, per-customer active-booking cap (default 3), bounded session table, unique temp files plus a file lock for CSV (two-process race tested), prompt-injection resistance of the optional LLM fallback (whitelisted intents only), bounded-time command matching on very long text, lossless spreadsheet-cell quoting (formula-injection safe), push fallback when a reply fails, and no public API docs. Not done / not tested: no third-party penetration test; real LINE, Google Sheets and LLM providers were never contacted; multi-machine deployments still need shared storage; event de-dup and sessions live in one process's memory.
 
 ## FAQ
 - **Webhook always returns 403:** `LINE_CHANNEL_SECRET` is missing or wrong (a warning is logged at startup), or a proxy altered the raw body the signature is computed over.
@@ -269,7 +272,7 @@ It is a plain ASGI app (`linebot_booking.main:app`) that runs anywhere Python ru
 - Sessions and event de-dup are in memory (lost on restart, not shared across instances).
 - Customer display names are not fetched from LINE (not implemented).
 - Quick Reply item limit (code uses 13) and label length limit (code truncates at 20): **unverified, check before going live**. LINE message pricing for Taiwan: **unverified**.
-- Google Sheets is not transactional; use a database for heavy traffic. The CSV lock (thread lock plus file lock) only works on one machine; multiple instances can still lose updates or double-book. Reminder and event de-dup protection is single-process; multiple instances may double-send or re-process redeliveries (needs shared atomic storage; not implemented). A failed reply is logged but the event still counts as handled. Race winners are decided by sheet row order, not true arrival order. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
+- Google Sheets is not transactional; use a database for heavy traffic. The CSV lock (thread lock plus file lock) only works on one machine; multiple instances can still lose updates or double-book. Reminder and event de-dup protection is single-process; multiple instances may double-send or re-process redeliveries (needs shared atomic storage; not implemented). If a reply fails, a push is attempted; if that fails too the customer gets nothing (the event is still marked as seen). Race winners are decided by sheet row order, not true arrival order. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
 
 ## Sources (checked 2026-12-06)
 LINE Developers documentation: [signature verification](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/), [receiving messages / webhookEventId](https://developers.line.biz/en/docs/messaging-api/receiving-messages/), [sending messages (max 5 per request)](https://developers.line.biz/en/docs/messaging-api/sending-messages/), [Messaging API reference](https://developers.line.biz/en/reference/messaging-api/), [pricing](https://developers.line.biz/en/docs/messaging-api/pricing/).

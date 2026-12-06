@@ -56,14 +56,18 @@ class BookingNotFoundError(BookingError):
     """找不到預約紀錄，或非本人預約。"""
 
 
+_QUOTE_TRIGGERS = ("=", "+", "-", "@", "\t", "\r", "\n", "'")
+
+
 def _cell(v: Any) -> str:
     v = "" if v is None else str(v)
-    return "'" + v if v.startswith(("=", "+", "-", "@")) else v  # no spreadsheet formula injection
+    # 公式起始字元加 ' 前綴；原值本身以 ' 開頭也加，讓讀回時的還原可逆
+    return "'" + v if v.startswith(_QUOTE_TRIGGERS) else v  # no spreadsheet formula injection
 
 
 def _unquote_cell(v: Any) -> str:
     s = "" if v is None else str(v).strip()
-    if len(s) >= 2 and s.startswith("'") and s[1] in ("=", "+", "-", "@"):
+    if len(s) >= 2 and s.startswith("'") and s[1] in "=+-@\t\r\n'":
         return s[1:]
     return s
 

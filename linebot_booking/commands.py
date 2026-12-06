@@ -45,13 +45,16 @@ PAYLOADS = {
 }
 
 _INDEX = {w: (intent, lang) for intent, by_lang in LEXICON.items() for lang, ws in by_lang.items() for w in ws}
-_TRAIL_RE = re.compile(r"[\s.!?。！？~～,，、]+$")
+_TRAIL_CHARS = " \t\r\n\f\v.!?。！？~～,，、"
+MAX_COMMAND_CHARS = 200  # 指令詞都很短；過長的文字直接視為非指令，避免正規表達式在超長輸入上耗時
 _POLITE_RE = re.compile(r"^(?:please|pls|plz)\s+|\s+(?:please|pls|plz|thanks|thank you)$")
 
 
 def normalize(text: str) -> str:
+    if len(text or "") > MAX_COMMAND_CHARS:
+        return ""
     s = unicodedata.normalize("NFKC", text or "").casefold().replace("’", "'")
-    s = _TRAIL_RE.sub("", s.strip())
+    s = s.strip().rstrip(_TRAIL_CHARS)  # rstrip 為線性時間，不用會回溯的正規表達式
     s = re.sub(r"\s+", " ", s)
     return _POLITE_RE.sub("", s)
 
