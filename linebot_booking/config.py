@@ -94,6 +94,9 @@ def load_config(path: str | Path | None = None) -> ShopConfig:
         booking_days_ahead=_positive("booking_days_ahead", int(raw.get("booking_days_ahead", 14))),
         reminder_hours_before=_positive("reminder_hours_before", int(raw.get("reminder_hours_before", 24))),
         capacity=_positive("capacity", int(raw.get("capacity", 1))),
+        max_active_bookings_per_user=_positive(
+            "max_active_bookings_per_user", int(raw.get("max_active_bookings_per_user", 3))
+        ),
         business_hours=business_hours,
         closed_dates=closed_dates,
         services=services,

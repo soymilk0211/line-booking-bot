@@ -42,6 +42,7 @@
   "slot.prompt": "服務：{service}\n日期：{date}\n請選擇預約時段：{extra}",
   "slot.extra": "\n（共 {total} 個時段，按鈕顯示前 11 個，也可直接輸入 HH:MM）",
   "slot.invalid": "此時段不可預約或格式不符，請從目前可用時段重新選擇：",
+  "booking.limit": "您目前已有 {limit} 筆有效預約，已達上限。請先取消不需要的預約再預約新的（輸入「我的預約」查看）。",
   "slot.taken": "抱歉，{date} {time} 剛剛已被他人搶先預約，請改選其他時段：",
 
   "confirm.alt": "請確認預約：{service} {date} {start}-{end}",

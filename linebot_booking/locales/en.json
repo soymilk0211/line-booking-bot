@@ -42,6 +42,7 @@
   "slot.prompt": "Service: {service}\nDate: {date}\nPick a time:{extra}",
   "slot.extra": "\n({total} times available. The first 11 are shown; you can also type a time like 2:30 PM.)",
   "slot.invalid": "That time isn't available. Please pick one of the times below:",
+  "booking.limit": "You already have {limit} active bookings, which is the maximum. Please cancel one first, then book again (send \"my bookings\" to view them).",
   "slot.taken": "Sorry, {time} on {date} was just booked by someone else. Please pick another time:",
 
   "confirm.alt": "Please confirm: {service}, {date}, {start} - {end}",

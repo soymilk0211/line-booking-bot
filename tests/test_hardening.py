@@ -129,5 +129,5 @@ def test_csv_write_leaves_no_tmp_file(tmp_path, sample_cfg):
     repo = CsvBookingRepo(tmp_path / "b.csv")
     repo.create_if_available(cfg=sample_cfg, user_id="U1", user_name="=cmd", service=sample_cfg.get_service("cut"),
                              date_str="2026-12-07", start_time="14:00", now=NOW)
-    assert [p.name for p in tmp_path.iterdir()] == ["b.csv"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["b.csv", "b.csv.lock"]  # 只剩資料檔與鎖檔，沒有殘留暫存檔
     assert repo.list_all()[0].user_name == "=cmd"

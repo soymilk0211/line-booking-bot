@@ -37,7 +37,12 @@ def parse_line_events(payload: dict, with_event_id: bool = False) -> Iterator[tu
     with_event_id=True 時在最前面多回傳 webhookEventId（可能為空字串），供去重。
     """
     for ev in payload.get("events", []):
-        user_id = (ev.get("source") or {}).get("userId")
+        if not isinstance(ev, dict):
+            continue
+        source = ev.get("source")
+        user_id = source.get("userId") if isinstance(source, dict) else None
+        if not isinstance(user_id, str):
+            user_id = None
         if not user_id:
             continue
         reply_token = ev.get("replyToken")
@@ -45,11 +50,13 @@ def parse_line_events(payload: dict, with_event_id: bool = False) -> Iterator[tu
         eid = str(ev.get("webhookEventId") or "")
         pre = (eid,) if with_event_id else ()
         if ev_type == "message":
-            m = ev.get("message") or {}
+            m = ev.get("message")
+            m = m if isinstance(m, dict) else {}
             if m.get("type") == "text" and m.get("text") is not None:
                 yield (*pre, user_id, "text", str(m["text"]), reply_token)
         elif ev_type == "postback":
-            pb = ev.get("postback") or {}
+            pb = ev.get("postback")
+            pb = pb if isinstance(pb, dict) else {}
             if pb.get("data"):
                 yield (*pre, user_id, "postback", str(pb["data"]), reply_token)
 

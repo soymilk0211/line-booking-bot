@@ -9,6 +9,8 @@ slot_interval_minutes: 30
 booking_days_ahead: 14
 reminder_hours_before: 24
 capacity: 1
+# 每位客人同時最多幾筆未來的有效預約（防止單一帳號佔滿時段）
+max_active_bookings_per_user: 3
 
 # 營業時間（週一 mon ~ 週日 sun；null 表示固定公休）
 business_hours:

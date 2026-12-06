@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import threading
 import uuid
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,11 @@ from typing import Any
 from .config import env
 from .models import TAIPEI_TZ, Booking, Service, ShopConfig
 from .slots import compute_end_time, is_slot_available
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 BOOKING_COLUMNS = [
     "booking_id",
@@ -242,6 +249,21 @@ class CsvBookingRepo(BookingRepo):
         self.path = Path(path)
         self._lock = threading.Lock()
 
+    @contextmanager
+    def _locked(self):
+        """執行緒鎖＋檔案鎖（fcntl）：同機多個 worker 也不會同時讀改寫；Windows 無 fcntl 則只有執行緒鎖。"""
+        with self._lock:
+            if fcntl is None:
+                yield
+                return
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.with_suffix(self.path.suffix + ".lock").open("a") as lf:
+                fcntl.flock(lf, fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(lf, fcntl.LOCK_UN)
+
     def _read_all_unlocked(self) -> list[Booking]:
         if not self.path.exists():
             return []
@@ -251,7 +273,7 @@ class CsvBookingRepo(BookingRepo):
 
     def _write_all_unlocked(self, items: list[Booking]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")  # 先寫暫存再 replace，避免寫到一半損毀
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")  # 先寫暫存再 replace，避免寫到一半損毀
         with tmp.open("w", newline="", encoding="utf-8-sig") as f:
             writer = csv.writer(f)
             writer.writerow(BOOKING_COLUMNS)
@@ -260,7 +282,7 @@ class CsvBookingRepo(BookingRepo):
         tmp.replace(self.path)
 
     def list_all(self) -> list[Booking]:
-        with self._lock:
+        with self._locked():
             return self._read_all_unlocked()
 
     def create_if_available(
@@ -276,7 +298,7 @@ class CsvBookingRepo(BookingRepo):
     ) -> Booking:
         target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         now_tp = now.astimezone(cfg.tz)
-        with self._lock:
+        with self._locked():
             items = self._read_all_unlocked()
             same_day = [b for b in items if b.date_str == date_str]
             if not is_slot_available(cfg, target_date, service, start_time, same_day, now=now_tp):
@@ -300,7 +322,7 @@ class CsvBookingRepo(BookingRepo):
 
     def cancel(self, booking_id: str, user_id: str, now: datetime) -> Booking:
         now_tp = now.astimezone(TAIPEI_TZ)
-        with self._lock:
+        with self._locked():
             items = self._read_all_unlocked()
             for b in items:
                 if b.booking_id == booking_id and b.user_id == user_id:
@@ -313,7 +335,7 @@ class CsvBookingRepo(BookingRepo):
 
     def mark_reminded(self, booking_id: str, now: datetime) -> None:
         now_tp = now.astimezone(TAIPEI_TZ)
-        with self._lock:
+        with self._locked():
             items = self._read_all_unlocked()
             changed = False
             for b in items:

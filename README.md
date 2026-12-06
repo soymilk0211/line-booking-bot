@@ -96,7 +96,7 @@ curl localhost:8000/healthz                          # 看到 {"status":"ok",...
 - `LINE_REPLY_DISABLED=1` 時不會呼叫 LINE API。
 
 ### config.yaml（店家設定）
-時區固定 `Asia/Taipei`。欄位：`business_hours`（`mon`~`sun`，`null` 為固定公休）、`closed_dates`、`slot_interval_minutes`、`booking_days_ahead`、`reminder_hours_before`、`capacity`（預設 1）、`services`（id／name／duration_minutes／price）。
+時區固定 `Asia/Taipei`。欄位：`business_hours`（`mon`~`sun`，`null` 為固定公休）、`closed_dates`、`slot_interval_minutes`、`booking_days_ahead`、`reminder_hours_before`、`capacity`（預設 1）、`max_active_bookings_per_user`（每位客人同時有效預約上限，預設 3）、`services`（id／name／duration_minutes／price）。
 啟動時會檢查設定：間隔／時長／容量／提醒小時需為正整數、營業時間需為 `HH:MM`、服務 id 不可重複，錯誤會直接說明哪個欄位怎麼改。
 時段規則：依間隔遞增，且「開始 + 服務長度 ≤ 營業結束」；當日已過排除；與已確認預約重疊達 capacity 即不可預約；已取消不佔位。
 
@@ -128,6 +128,21 @@ for uid, _type, text, token in parse_line_events(payload):
 ```
 `tests/test_hardening.py::test_mount_into_host_app_with_try_handle` 用假宿主 app 驗證此模式。注意：預約流程進行中，客人輸入的其他文字會被當成預約步驟（30 分鐘無動作自動過期，或輸入「取消」離開）。
 
+## 安全性
+
+已做、且有自動化測試（`tests/test_security_*.py`，全部用假資料與本機 mock）的防護：
+
+- **簽章**：`X-Line-Signature` 以 HMAC-SHA256 常數時間比對；缺漏、截斷、錯密鑰、密鑰未設定一律 403。`/tasks/remind` 同樣未設 `TASK_SECRET` 即 403。
+- **請求大小**：webhook 在驗簽前先限制 1 MB（含 chunked 傳輸），超過回 413；畸形或超深 JSON 回 400，不會 500。
+- **越權**：只能列出／取消自己的預約；他人編號、大小寫變化都無效；不接受未簽章的偽造 userId。
+- **輸入驗證**：日期（含全形、不存在日期、過去、超出可預約天數、公休）與時間（營業時間邊界）皆在伺服器端驗證。
+- **濫用**：每位客人同時最多 `max_active_bookings_per_user`（預設 3）筆未來預約；對話 session 數量有上限。
+- **儲存**：CSV 寫入使用唯一暫存檔名＋檔案鎖，同機多個 worker 搶同一時段只會成功一筆（以兩個程序實測）。
+- **語言模型備援**：只回傳白名單意圖，即使模型被提示注入而「完全聽從」，也無法取消他人預約、無法在沒有流程時確認、無法回覆折扣等承諾。
+- 不公開 `/docs`、`/redoc`、`/openapi.json`。
+
+沒做／沒測：沒有第三方滲透測試；未對真實 LINE、真實 Google Sheets、真實語言模型供應商測試；多實例（跨機器）仍須共用儲存才安全，事件去重與 session 只存在單一程序記憶體（重放過期的已簽章封包仍可能被再處理一次，目前流程大多冪等）；全店語言模型限流可被多個帳號耗盡（僅退回雙語提示）；Google Sheets 競態只用假物件測過。
+
 ## 常見問題
 - **webhook 一直回 403**：`LINE_CHANNEL_SECRET` 沒設或不對（啟動時 log 會警告）；也可能 body 被反向代理改過，簽章需用原始 body。
 - **`/tasks/remind` 回 403**：沒設 `TASK_SECRET`，或 `X-Task-Secret` 不一致。
@@ -139,7 +154,7 @@ for uid, _type, text, token in parse_line_events(payload):
 本專案是一個標準 ASGI app（`linebot_booking.main:app`），可放在任何能跑 Python 的主機或容器平台。**我沒有實際部署過**，以下是需要自己完成的步驟：
 1. 在 LINE Developers Console 建立 Messaging API channel，取得 channel secret／access token，Webhook URL 設為 `https://<你的網域>/webhook/line`（必須 HTTPS）。
 2. 以環境變數設定 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`OWNER_USER_ID`、`TASK_SECRET`、`BOOKING_REPO=gsheets` 等（範例見 `.env.example`；`OWNER_LINE_USER_ID` 亦可）。
-3. 用 `uvicorn linebot_booking.main:app --host 0.0.0.0 --port $PORT` 啟動。對話狀態與去重存在記憶體，**請只跑單一實例**。
+3. 用 `uvicorn linebot_booking.main:app --host 0.0.0.0 --port $PORT` 啟動。對話狀態與去重存在記憶體，**請只跑單一實例**（同機多 worker 的 CSV 寫入已有檔案鎖，但對話狀態不共享，仍建議單一 worker）。
 4. 設定外部排程器定時 `POST /tasks/remind` 並帶 `X-Task-Secret`。
 
 ## 限制與沒驗證的地方
@@ -147,7 +162,7 @@ for uid, _type, text, token in parse_line_events(payload):
 - 對話 session 與事件去重存在記憶體：重啟會遺失，多實例不共享。
 - 客人顯示名稱不會向 LINE 取得（`user_name` 為空，通知以 user ID 顯示），需另呼叫 LINE profile API（未實作）。
 - Quick Reply 項目上限（程式用 13）、按鈕 label 上限（程式截 20 字）：**未查證，上線前請核對**。台灣 LINE 訊息方案與價格：**未查證**。
-- Google Sheets 非交易式儲存，高併發請換資料庫；CSV 的鎖只在單一程序內有效，多程序／多實例可能遺失更新或重複搶位。
+- Google Sheets 非交易式儲存，高併發請換資料庫；CSV 的鎖（含檔案鎖）只在同一台機器上有效，多台實例仍可能遺失更新或重複搶位。
 - 提醒與事件去重只在單一程序內有保護；多實例可能重複推播或重複處理重送事件，正式環境需共享儲存的原子操作或分散式鎖（未實作）。
 - 回覆（reply）失敗時事件仍視為已處理，不會因 LINE 重送而重跑（避免重複寫入）；失敗只記 log。
 - 搶位以試算表列號決定先後，不保證等同實際送出順序。
@@ -237,6 +252,9 @@ Shop settings live in `config.yaml` (timezone fixed to `Asia/Taipei`; `business_
 
 To embed in an existing bot, call `BookingFlow.try_handle(user_id, text)` first; `None` means "not a booking message", so hand it back to your own handler (see the Chinese section for a snippet).
 
+## Security
+Covered by automated tests in `tests/test_security_*.py` (fake data, local mocks only): constant-time signature check with fail-closed secrets, 1 MB body cap before verification (413), malformed JSON handled as 400, owner-only cancel/list, server-side date/time validation, per-customer active-booking cap (default 3), bounded session table, unique temp files plus a file lock for CSV (two-process race tested), prompt-injection resistance of the optional LLM fallback (whitelisted intents only), and no public API docs. Not done / not tested: no third-party penetration test; real LINE, Google Sheets and LLM providers were never contacted; multi-machine deployments still need shared storage; event de-dup and sessions live in one process's memory.
+
 ## FAQ
 - **Webhook always returns 403:** `LINE_CHANNEL_SECRET` is missing or wrong (a warning is logged at startup), or a proxy altered the raw body the signature is computed over.
 - **`/tasks/remind` returns 403:** `TASK_SECRET` unset or `X-Task-Secret` mismatch.
@@ -251,7 +269,7 @@ It is a plain ASGI app (`linebot_booking.main:app`) that runs anywhere Python ru
 - Sessions and event de-dup are in memory (lost on restart, not shared across instances).
 - Customer display names are not fetched from LINE (not implemented).
 - Quick Reply item limit (code uses 13) and label length limit (code truncates at 20): **unverified, check before going live**. LINE message pricing for Taiwan: **unverified**.
-- Google Sheets is not transactional; use a database for heavy traffic. The CSV lock is per-process only. Reminder and event de-dup protection is single-process; multiple instances may double-send or re-process redeliveries (needs shared atomic storage; not implemented). A failed reply is logged but the event still counts as handled. Race winners are decided by sheet row order, not true arrival order. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
+- Google Sheets is not transactional; use a database for heavy traffic. The CSV lock (thread lock plus file lock) only works on one machine; multiple instances can still lose updates or double-book. Reminder and event de-dup protection is single-process; multiple instances may double-send or re-process redeliveries (needs shared atomic storage; not implemented). A failed reply is logged but the event still counts as handled. Race winners are decided by sheet row order, not true arrival order. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
 
 ## Sources (checked 2026-12-06)
 LINE Developers documentation: [signature verification](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/), [receiving messages / webhookEventId](https://developers.line.biz/en/docs/messaging-api/receiving-messages/), [sending messages (max 5 per request)](https://developers.line.biz/en/docs/messaging-api/sending-messages/), [Messaging API reference](https://developers.line.biz/en/reference/messaging-api/), [pricing](https://developers.line.biz/en/docs/messaging-api/pricing/).

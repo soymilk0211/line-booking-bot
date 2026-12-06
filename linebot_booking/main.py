@@ -20,6 +20,8 @@ from .repo import BookingRepo, CsvBookingRepo, GoogleSheetsRepo, InMemoryRepo
 
 log = logging.getLogger("linebot_booking")
 
+MAX_BODY_BYTES = 1_000_000  # LINE webhook 遠小於此；驗簽前先限制，避免被灌大包耗盡記憶體
+
 
 def build_repo() -> BookingRepo:
     """依環境變數 BOOKING_REPO 建立儲存層（memory / csv / gsheets）。"""
@@ -62,14 +64,24 @@ def create_booking_router(
         request: Request,
         x_line_signature: str = Header(default="", alias="X-Line-Signature"),
     ):
-        body = await request.body()
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="payload too large")
+        chunks, size = [], 0
+        async for chunk in request.stream():  # chunked 傳輸沒有 Content-Length，邊讀邊檢查
+            size += len(chunk)
+            if size > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="payload too large")
+            chunks.append(chunk)
+        body = b"".join(chunks)
         if not verify_line_signature(secret_val, body, x_line_signature):
             raise HTTPException(status_code=403, detail="invalid signature")
         try:
             payload = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise HTTPException(status_code=400, detail="invalid json")
-        if not isinstance(payload, dict):
+        events = payload.get("events", []) if isinstance(payload, dict) else None
+        if not isinstance(events, list):
             raise HTTPException(status_code=400, detail="invalid payload")
 
         handled = 0
@@ -130,7 +142,8 @@ def create_app(
     client = line_client or LineMessagingClient()
     booking_flow = flow or BookingFlow(cfg=shop_cfg, repo=booking_repo, line_client=client, now_fn=now_taipei, llm=build_classifier_from_env())
 
-    app = FastAPI(title=f"{shop_cfg.shop_name} LINE Booking")
+    # 不公開 /docs、/redoc、/openapi.json，減少對外暴露的端點資訊
+    app = FastAPI(title=f"{shop_cfg.shop_name} LINE Booking", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = shop_cfg
     app.state.repo = booking_repo
     app.state.flow = booking_flow

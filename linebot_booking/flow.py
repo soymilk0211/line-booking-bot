@@ -17,6 +17,8 @@ from .slots import compute_end_time, get_available_dates, get_available_slots, i
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CANCEL_CMD_RE = re.compile(r"^(?:book:cancel:|取消\s+|cancel\s+)(BK[A-Za-z0-9-]{1,30})$", re.IGNORECASE)
 
+MAX_SESSIONS = 5000  # 同時進行中的對話上限
+
 # 模型（備援）回傳的意圖 -> 內部指令
 LLM_INTENT_TO_CMD = {"book": "start", "my_bookings": "my", "cancel": "my", "menu": "menu", "help": "help"}
 
@@ -81,11 +83,21 @@ class BookingFlow:
 
     def _set_session(self, user_id: str, **kwargs) -> SessionState:
         st = self._sessions.get(user_id) or SessionState(user_id=user_id)
+        if len(self._sessions) >= MAX_SESSIONS and user_id not in self._sessions:
+            self._evict_sessions()
         for k, v in kwargs.items():
             setattr(st, k, v)
         st.updated_at = self._now()
         self._sessions[user_id] = st
         return st
+
+    def _evict_sessions(self) -> None:
+        """session 數達上限：先清過期的，仍滿就丟最舊的，避免記憶體無限成長。"""
+        now = self._now()
+        for uid in [u for u, s in self._sessions.items() if now - s.updated_at > self.session_ttl]:
+            del self._sessions[uid]
+        while len(self._sessions) >= MAX_SESSIONS:
+            del self._sessions[next(iter(self._sessions))]
 
     def clear_session(self, user_id: str) -> None:
         self._sessions.pop(user_id, None)
@@ -295,6 +307,10 @@ class BookingFlow:
                 messages.confirm_booking_message(self._shop(lang), svc, target_date, st.start_time, end_time, lang),
             ]
 
+        if len(self._upcoming_of(user_id, now)) >= self.cfg.max_active_bookings_per_user:
+            self.clear_session(user_id)
+            return [messages.text_message(t(lang, "booking.limit", limit=self.cfg.max_active_bookings_per_user))]
+
         try:
             booking = self.repo.create_if_available(
                 cfg=self.cfg,
@@ -323,9 +339,11 @@ class BookingFlow:
         svc = self.cfg.get_service(booking.service_id)
         return svc.label(lang) if svc else booking.service_name
 
+    def _upcoming_of(self, user_id: str, now: datetime) -> list[Booking]:
+        return [b for b in self.repo.list_by_user(user_id, include_cancelled=False) if b.start_dt(TAIPEI_TZ) >= now]
+
     def _handle_my_bookings(self, user_id: str, now: datetime, lang: str) -> list[dict]:
-        all_user = self.repo.list_by_user(user_id, include_cancelled=False)
-        upcoming = [b for b in all_user if b.start_dt(TAIPEI_TZ) >= now]
+        upcoming = self._upcoming_of(user_id, now)
         return [messages.my_bookings_message(upcoming, lang, lambda b: self.display_name_of(b, lang))]
 
     def _handle_cancel_booking(self, user_id: str, booking_id: str, now: datetime) -> list[dict]:

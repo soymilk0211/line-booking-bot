@@ -30,6 +30,7 @@ class ShopConfig:
     booking_days_ahead: int = 14
     reminder_hours_before: int = 24
     capacity: int = 1
+    max_active_bookings_per_user: int = 3  # 每位客人同時有效（未來）預約上限，防止單一帳號霸佔時段
     business_hours: dict[str, tuple[str, str] | None] = field(default_factory=dict)
     closed_dates: frozenset[str] = field(default_factory=frozenset)
     services: tuple[Service, ...] = field(default_factory=tuple)
