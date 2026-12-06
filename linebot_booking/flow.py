@@ -15,7 +15,7 @@ from .repo import BookingNotFoundError, BookingRepo, SlotUnavailableError
 from .slots import compute_end_time, get_available_dates, get_available_slots, is_closed_date
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CANCEL_CMD_RE = re.compile(r"^(?:book:cancel:|取消\s+|cancel\s+)(BK[A-Za-z0-9-]+)$", re.IGNORECASE)
+CANCEL_CMD_RE = re.compile(r"^(?:book:cancel:|取消\s+|cancel\s+)(BK[A-Za-z0-9-]{1,30})$", re.IGNORECASE)
 
 # 模型（備援）回傳的意圖 -> 內部指令
 LLM_INTENT_TO_CMD = {"book": "start", "my_bookings": "my", "cancel": "my", "menu": "menu", "help": "help"}

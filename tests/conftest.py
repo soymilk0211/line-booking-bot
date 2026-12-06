@@ -57,7 +57,7 @@ class FakeLineClient(LineMessagingClient):
 
     def notify_owner(self, subject: str, body: str) -> bool:
         self.owner_notifications.append((subject, body))
-        return super().notify_owner(subject, body)
+        return True  # 不呼叫父類別，避免測試連到真實 LINE API
 
 
 class FakeWorksheet:

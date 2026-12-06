@@ -49,6 +49,11 @@ def create_booking_router(
     secret_val = channel_secret if channel_secret is not None else env("LINE_CHANNEL_SECRET")
     task_secret_val = task_secret if task_secret is not None else env("TASK_SECRET")
 
+    if not secret_val:
+        log.warning("LINE_CHANNEL_SECRET 未設定：所有 /webhook/line 請求都會被拒絕（403）。請在環境變數設定後重啟。")
+    if not task_secret_val:
+        log.warning("TASK_SECRET 未設定：/tasks/remind 會一律回 403（提醒功能停用）。")
+
     # shortcut: 單實例記憶體去重，多實例 Cloud Run 需改用共用儲存（如試算表/Redis）
     seen_events: OrderedDict[str, None] = OrderedDict()
 

@@ -3,7 +3,7 @@
 **一句話：** 讓美髮、家教、工作室、診所這類小店，用 LINE 官方帳號就能讓客人自己選服務、日期、時段並預約，不必再來回私訊喬時間。Python 3 + FastAPI，不依賴 LINE SDK。
 
 > **資料皆為虛構。** `config.yaml` 的店名、服務、價格，以及 demo 裡的客人（Alice、Bob、Mallory）都是範例。
-> **誠實聲明：** 測試是我自己寫的（140 個，全用 mock／假 worksheet／假 LINE client）。**沒有實測**真實 LINE、Google Sheets、排程服務。
+> **誠實聲明：** 測試是我自己寫的（155 個，全用 mock／假 worksheet／假 LINE client）。**沒有實測**真實 LINE、Google Sheets、排程服務。
 
 ## Demo
 一個指令，不需要任何金鑰與網路（時間固定為 2026-12-07 09:00，輸出每次相同）：
@@ -36,7 +36,7 @@ demo 涵蓋：完成預約、兩人同時搶同一時段（後者被擋並改選
 - 客人可查詢、取消自己的預約；新預約會 push 通知老闆；開始前 N 小時推播提醒。
 - 雙語：客人說中文就回中文、說英文就回英文，可隨時切換（見下）。
 - 儲存層可換：`csv`（預設）、`memory`（測試）、`gsheets`（Google Sheets）。
-- 安全：LINE 簽章驗證（HMAC-SHA256，常數時間比較）、`webhookEventId` 去重、輸入正規表達式驗證、取消需本人、試算表公式注入防護、`/tasks/remind` 未設密鑰時一律 403。
+- 安全：LINE 簽章驗證（HMAC-SHA256，常數時間比較）、`webhookEventId` 去重（僅單一程序記憶體內）、輸入正規表達式驗證、取消需本人、試算表公式注入防護、`/tasks/remind` 未設密鑰時一律 403。
 
 ## 雙語支援（中文／English）
 客人用哪種語言，bot 就用哪種語言回覆，不必設定。
@@ -82,19 +82,22 @@ Bot   Sample Hair Studio | Choose…    Bot   【範例髮廊｜選擇服務】�
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 140 個測試
+.venv/bin/python -m pytest -q                        # 155 個測試
 .venv/bin/python -m linebot_booking.demo             # 假資料 demo
 
-cp .env.example .env                                 # 填入自己的值；.env 已在 .gitignore
+# 本機展示（不連 LINE、資料不落地）：
 export LINE_CHANNEL_SECRET="<你的-channel-secret>" TASK_SECRET="<長隨機字串>" LINE_REPLY_DISABLED=1 BOOKING_REPO=memory
 .venv/bin/uvicorn linebot_booking.main:app --port 8000
+curl localhost:8000/healthz                          # 看到 {"status":"ok",...} 即成功
 ```
+**正式使用**請改為：`cp .env.example .env` 填入自己的值（.env 已在 .gitignore），再 `set -a; source .env; set +a`；並把 `LINE_REPLY_DISABLED` 與 `BOOKING_REPO=memory` 拿掉（預設 `csv` 會寫到 `./data/bookings.csv`，目錄不存在會自動建立）。
 - 端點：`GET /healthz`、`POST /webhook/line`（驗 `X-Line-Signature`）、`POST /tasks/remind`（驗 `X-Task-Secret`）。
 - 程式只讀環境變數，**不會自動載入 `.env`**；請用 `set -a; source .env; set +a` 或平台的環境變數。
 - `LINE_REPLY_DISABLED=1` 時不會呼叫 LINE API。
 
 ### config.yaml（店家設定）
 時區固定 `Asia/Taipei`。欄位：`business_hours`（`mon`~`sun`，`null` 為固定公休）、`closed_dates`、`slot_interval_minutes`、`booking_days_ahead`、`reminder_hours_before`、`capacity`（預設 1）、`services`（id／name／duration_minutes／price）。
+啟動時會檢查設定：間隔／時長／容量／提醒小時需為正整數、營業時間需為 `HH:MM`、服務 id 不可重複，錯誤會直接說明哪個欄位怎麼改。
 時段規則：依間隔遞增，且「開始 + 服務長度 ≤ 營業結束」；當日已過排除；與已確認預約重疊達 capacity 即不可預約；已取消不佔位。
 
 ### 儲存層（`BOOKING_REPO`）
@@ -104,7 +107,7 @@ export LINE_CHANNEL_SECRET="<你的-channel-secret>" TASK_SECRET="<長隨機字�
 - 搶位：寫入前檢查、寫入後再讀一次，重疊超過 capacity 時列號較後者標為 cancelled 並回報已被搶先；單實例另有 Lock。Sheets 沒有交易，這是「收斂」而非嚴格保證，預約量大請改用資料庫。
 
 ### 提醒排程
-`POST /tasks/remind[?hours_before=24]`，Header `X-Task-Secret: <TASK_SECRET>`。挑出「已確認、未提醒、開始時間落在 (現在, 現在+N 小時]」的預約，推播後寫入 `reminded_at`；推播失敗不標記，下次重試。建議由外部排程器每 10~30 分鐘呼叫一次，避免兩個排程同時執行（可能重複提醒）。
+`POST /tasks/remind[?hours_before=24]`，Header `X-Task-Secret: <TASK_SECRET>`。挑出「已確認、未提醒、開始時間落在 (現在, 現在+N 小時]」的預約，推播後寫入 `reminded_at`；推播失敗不標記，下次重試。建議由外部排程器每 10~30 分鐘呼叫一次。同一程序內若上一次尚未結束，新的呼叫會回 `skipped` 不重複推播；**跨實例／跨程序沒有保護**，請只設一個排程器。
 
 ### 掛進既有的 FastAPI／聊天機器人
 宿主的 webhook 先問預約流程，回傳 `None` 才交回原本的處理：
@@ -125,6 +128,13 @@ for uid, _type, text, token in parse_line_events(payload):
 ```
 `tests/test_hardening.py::test_mount_into_host_app_with_try_handle` 用假宿主 app 驗證此模式。注意：預約流程進行中，客人輸入的其他文字會被當成預約步驟（30 分鐘無動作自動過期，或輸入「取消」離開）。
 
+## 常見問題
+- **webhook 一直回 403**：`LINE_CHANNEL_SECRET` 沒設或不對（啟動時 log 會警告）；也可能 body 被反向代理改過，簽章需用原始 body。
+- **`/tasks/remind` 回 403**：沒設 `TASK_SECRET`，或 `X-Task-Secret` 不一致。
+- **啟動時出現 `ValueError`**：多半是 `config.yaml` 欄位錯誤，訊息會寫明欄位與期待格式。
+- **客人說了話但 bot 沒反應**：非預約相關的句子預設交回宿主（獨立模式則回雙語提示）；可開啟上面的語言模型備援。
+- **重啟後預約不見**：用了 `BOOKING_REPO=memory`，或容器檔案系統是暫存的；改用 `gsheets` 或持久磁碟。
+
 ## 怎麼部署
 本專案是一個標準 ASGI app（`linebot_booking.main:app`），可放在任何能跑 Python 的主機或容器平台。**我沒有實際部署過**，以下是需要自己完成的步驟：
 1. 在 LINE Developers Console 建立 Messaging API channel，取得 channel secret／access token，Webhook URL 設為 `https://<你的網域>/webhook/line`（必須 HTTPS）。
@@ -137,7 +147,10 @@ for uid, _type, text, token in parse_line_events(payload):
 - 對話 session 與事件去重存在記憶體：重啟會遺失，多實例不共享。
 - 客人顯示名稱不會向 LINE 取得（`user_name` 為空，通知以 user ID 顯示），需另呼叫 LINE profile API（未實作）。
 - Quick Reply 項目上限（程式用 13）、按鈕 label 上限（程式截 20 字）：**未查證，上線前請核對**。台灣 LINE 訊息方案與價格：**未查證**。
-- Google Sheets 非交易式儲存，高併發請換資料庫。
+- Google Sheets 非交易式儲存，高併發請換資料庫；CSV 的鎖只在單一程序內有效，多程序／多實例可能遺失更新或重複搶位。
+- 提醒與事件去重只在單一程序內有保護；多實例可能重複推播或重複處理重送事件，正式環境需共享儲存的原子操作或分散式鎖（未實作）。
+- 回覆（reply）失敗時事件仍視為已處理，不會因 LINE 重送而重跑（避免重複寫入）；失敗只記 log。
+- 搶位以試算表列號決定先後，不保證等同實際送出順序。
 - 單一店面、單一時區（Asia/Taipei）、單一資源（以 capacity 表示容量，不分設計師）。
 
 ## 官方資料來源（查詢日期 2026-12-06）
@@ -157,7 +170,7 @@ MIT，見 [LICENSE](LICENSE)。Copyright (c) 2026 soymilk0211。
 **In one line:** an appointment-booking bot for small shops (salons, tutors, studios, clinics) on a LINE Official Account — customers pick a service, date and time slot themselves instead of negotiating in private messages. Python 3 + FastAPI, no LINE SDK required.
 
 > **All data is fictional** (shop name, services, prices and the demo customers Alice/Bob/Mallory).
-> **Honest note:** the 140 tests are written by me and use mocks, a fake worksheet and a fake LINE client. **Real LINE, Google Sheets and schedulers were NOT tested.**
+> **Honest note:** the 155 tests are written by me and use mocks, a fake worksheet and a fake LINE client. **Real LINE, Google Sheets and schedulers were NOT tested.**
 
 ## Demo
 One command, no secrets, no network (time is pinned to 2026-12-07 09:00 so output is reproducible):
@@ -172,7 +185,7 @@ Full output: [docs/demo-output.txt](docs/demo-output.txt). It covers a complete 
 - Customers can list/cancel their own bookings; the owner gets a push on new bookings; reminders N hours before start.
 - Bilingual: replies in Chinese or English to match the customer, switchable any time (see below).
 - Pluggable storage: `csv` (default), `memory` (tests), `gsheets` (Google Sheets).
-- Security: LINE signature check (HMAC-SHA256, constant-time compare), `webhookEventId` de-duplication, strict input validation, ownership check on cancel, spreadsheet formula-injection guard, `/tasks/remind` returns 403 when `TASK_SECRET` is unset.
+- Security: LINE signature check (HMAC-SHA256, constant-time compare), `webhookEventId` de-duplication (single-process memory only), strict input validation, ownership check on cancel, spreadsheet formula-injection guard, `/tasks/remind` returns 403 when `TASK_SECRET` is unset.
 
 ## Bilingual (Chinese / English)
 The bot answers in whatever language the customer writes — no setup needed.
@@ -209,18 +222,26 @@ For phrases keywords can't catch ("could I get a trim next week?"), a model can 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 140 tests
+.venv/bin/python -m pytest -q                        # 155 tests
 .venv/bin/python -m linebot_booking.demo             # fictional-data demo
 
-cp .env.example .env                                 # fill in your own values; .env is git-ignored
+# Local demo (no LINE calls, nothing persisted):
 export LINE_CHANNEL_SECRET="<your-channel-secret>" TASK_SECRET="<long-random-string>" LINE_REPLY_DISABLED=1 BOOKING_REPO=memory
 .venv/bin/uvicorn linebot_booking.main:app --port 8000
+curl localhost:8000/healthz                          # {"status":"ok",...} means it works
 ```
+**For real use:** `cp .env.example .env`, fill in your own values (.env is git-ignored), run `set -a; source .env; set +a`, and drop `LINE_REPLY_DISABLED` / `BOOKING_REPO=memory` (the default `csv` writes `./data/bookings.csv`, creating the folder if needed).
 Endpoints: `GET /healthz`, `POST /webhook/line` (checks `X-Line-Signature`), `POST /tasks/remind` (checks `X-Task-Secret`). The app reads environment variables only and does **not** auto-load `.env`. With `LINE_REPLY_DISABLED=1` no LINE API call is made.
 
 Shop settings live in `config.yaml` (timezone fixed to `Asia/Taipei`; `business_hours`, `closed_dates`, `slot_interval_minutes`, `booking_days_ahead`, `reminder_hours_before`, `capacity`, `services`). Sheets columns: `booking_id, user_id, user_name, service_id, service_name, date, start_time, end_time, duration_minutes, status, created_at, cancelled_at, reminded_at` (created automatically; do not reorder). Race handling on Sheets is write-then-recheck: convergent, not a strict guarantee.
 
 To embed in an existing bot, call `BookingFlow.try_handle(user_id, text)` first; `None` means "not a booking message", so hand it back to your own handler (see the Chinese section for a snippet).
+
+## FAQ
+- **Webhook always returns 403:** `LINE_CHANNEL_SECRET` is missing or wrong (a warning is logged at startup), or a proxy altered the raw body the signature is computed over.
+- **`/tasks/remind` returns 403:** `TASK_SECRET` unset or `X-Task-Secret` mismatch.
+- **`ValueError` at startup:** almost always a `config.yaml` field; the message names the field and the expected format.
+- **Bookings vanish after restart:** `BOOKING_REPO=memory`, or an ephemeral container filesystem; use `gsheets` or a persistent disk.
 
 ## Deploy
 It is a plain ASGI app (`linebot_booking.main:app`) that runs anywhere Python runs. **I have not deployed it.** You need to: create a Messaging API channel and set the webhook to `https://<your-domain>/webhook/line` (HTTPS required); provide the environment variables from `.env.example` (use `BOOKING_REPO=gsheets` in production); start with `uvicorn linebot_booking.main:app --host 0.0.0.0 --port $PORT` as a **single instance** (sessions and de-dup live in memory); have an external scheduler `POST /tasks/remind` with `X-Task-Secret` every 10–30 minutes.
@@ -230,7 +251,7 @@ It is a plain ASGI app (`linebot_booking.main:app`) that runs anywhere Python ru
 - Sessions and event de-dup are in memory (lost on restart, not shared across instances).
 - Customer display names are not fetched from LINE (not implemented).
 - Quick Reply item limit (code uses 13) and label length limit (code truncates at 20): **unverified, check before going live**. LINE message pricing for Taiwan: **unverified**.
-- Google Sheets is not transactional; use a database for heavy traffic. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
+- Google Sheets is not transactional; use a database for heavy traffic. The CSV lock is per-process only. Reminder and event de-dup protection is single-process; multiple instances may double-send or re-process redeliveries (needs shared atomic storage; not implemented). A failed reply is logged but the event still counts as handled. Race winners are decided by sheet row order, not true arrival order. Single shop, single timezone, one resource (capacity only; no per-staff scheduling).
 
 ## Sources (checked 2026-12-06)
 LINE Developers documentation: [signature verification](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/), [receiving messages / webhookEventId](https://developers.line.biz/en/docs/messaging-api/receiving-messages/), [sending messages (max 5 per request)](https://developers.line.biz/en/docs/messaging-api/sending-messages/), [Messaging API reference](https://developers.line.biz/en/reference/messaging-api/), [pricing](https://developers.line.biz/en/docs/messaging-api/pricing/).
