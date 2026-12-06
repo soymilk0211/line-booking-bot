@@ -1,4 +1,9 @@
 shop_name: "範例髮廊（虛構）"
+shop_name_en: "Sample Hair Studio (fictional)"   # 英文介面顯示；留空則沿用 shop_name
+
+# 語言：default_language 為預設（zh_TW 或 en）；auto_detect_language: false 則固定使用預設語言、不接受切換
+default_language: "zh_TW"
+auto_detect_language: true
 timezone: "Asia/Taipei"
 slot_interval_minutes: 30
 booking_days_ahead: 14
@@ -24,13 +29,16 @@ closed_dates:
 services:
   - id: "cut"
     name: "洗剪造型"
+    name_en: "Haircut & Styling"
     duration_minutes: 60
     price: 800
   - id: "color"
     name: "質感染髮"
+    name_en: "Hair Coloring"
     duration_minutes: 120
     price: 2500
   - id: "spa"
     name: "頭皮舒壓護理"
+    name_en: "Scalp Treatment"
     duration_minutes: 45
     price: 1200

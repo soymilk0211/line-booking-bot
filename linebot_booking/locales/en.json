@@ -1,0 +1,79 @@
+{
+  "weekday.0": "Mon", "weekday.1": "Tue", "weekday.2": "Wed", "weekday.3": "Thu",
+  "weekday.4": "Fri", "weekday.5": "Sat", "weekday.6": "Sun",
+  "month.1": "Jan", "month.2": "Feb", "month.3": "Mar", "month.4": "Apr", "month.5": "May", "month.6": "Jun",
+  "month.7": "Jul", "month.8": "Aug", "month.9": "Sep", "month.10": "Oct", "month.11": "Nov", "month.12": "Dec",
+
+  "fmt.date_short": "{wd}, {mon} {d}",
+  "fmt.date_long": "{wd}, {mon} {d}, {y}",
+  "fmt.time12": "1",
+  "fmt.price": "NT${n}",
+  "fmt.price_suffix": " · NT${n}",
+  "fmt.price_quote": "Quoted in store",
+
+  "btn.book": "Book",
+  "btn.my": "My bookings",
+  "btn.cancel": "Cancel",
+  "btn.confirm": "Confirm",
+  "btn.reselect_date": "Change date",
+  "btn.reselect_slot": "Change time",
+  "btn.book_now": "Book now",
+  "btn.help": "Help",
+  "btn.lang_en": "English",
+  "btn.lang_zh": "中文",
+
+  "menu.welcome": "Welcome to {shop}! What can I help you with?",
+  "help.text": "Here's what you can say:\n• Book (make a booking)\n• My bookings (view or cancel)\n• Cancel (leave the current step)\n• 中文 (switch to Chinese)\nOr just tap a button below.",
+  "hint": "Sorry, I didn't catch that. Tap a button below, or type \"book\".",
+  "lang.switched": "Sure, I'll reply in English from now on.",
+
+  "service.title": "{shop} | Choose a service",
+  "service.prompt": "Tap the service you'd like to book:",
+  "service.line": "• {name} ({minutes} min{price})",
+  "service.not_found": "I couldn't find that service. Please pick one below:",
+
+  "date.none": "There are no open days to book right now. Please try again later or contact the shop.",
+  "date.prompt": "Service: {service} ({minutes} min)\nPick a date:",
+  "date.bad_format": "That doesn't look like a date. Tap one below, or type it as YYYY-MM-DD:",
+  "date.out_of_range": "You can book up to {days} days ahead. Please pick another date:",
+  "date.closed": "We're closed on {date}. Please pick another date:",
+
+  "slot.none": "No times left on {date}. Please pick another date:",
+  "slot.prompt": "Service: {service}\nDate: {date}\nPick a time:{extra}",
+  "slot.extra": "\n({total} times available. The first 11 are shown; you can also type a time like 2:30 PM.)",
+  "slot.invalid": "That time isn't available. Please pick one of the times below:",
+  "slot.taken": "Sorry, {time} on {date} was just booked by someone else. Please pick another time:",
+
+  "confirm.alt": "Please confirm: {service}, {date}, {start} - {end}",
+  "confirm.title": "{shop} | Confirm booking",
+  "confirm.service": "Service: {service}",
+  "confirm.date": "Date: {date}",
+  "confirm.time": "Time: {start} - {end} ({minutes} min)",
+  "confirm.price": "Price: {price}",
+  "confirm.hint": "Tap \"Confirm\" to finish your booking, or \"Cancel\" to stop.",
+
+  "done.alt": "You're booked! Ref {id} ({date}, {start})",
+  "done.title": "{shop} | You're booked",
+  "done.id": "Booking ref: {id}",
+  "done.service": "Service: {service}",
+  "done.time": "When: {when}",
+  "done.hint": "Need to cancel? Just send \"my bookings\".",
+
+  "my.empty": "You have no upcoming bookings.",
+  "my.title": "Your bookings",
+  "my.line": "• {id} | {when} | {service}",
+  "my.hint": "\nTap a button below to cancel a booking:",
+  "my.cancel_label": "Cancel {md} {start}",
+  "my.cancel_display": "Cancel {id}",
+
+  "cancel.done": "Your booking is cancelled:\n• Ref: {id}\n• Service: {service}\n• Was scheduled: {when}",
+  "cancel.not_found": "I couldn't find booking {id} under your account.",
+
+  "flow.expired": "That step has expired. Send \"book\" to start again.",
+  "flow.aborted": "No problem, I've cancelled this booking. Send \"book\" whenever you're ready.",
+
+  "reminder": "{shop} | Booking reminder\nYour appointment is coming up:\n• Ref: {id}\n• Service: {service}\n• When: {when}\nTo change or cancel, reply \"my bookings\".",
+
+  "owner.subject": "New booking | {shop} | {date} {start}",
+  "owner.body": "Ref: {id}\nCustomer: {customer}\nService: {service} ({minutes} min)\nTime: {date} {start}-{end}"
+}

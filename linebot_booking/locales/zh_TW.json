@@ -1,0 +1,79 @@
+{
+  "weekday.0": "一", "weekday.1": "二", "weekday.2": "三", "weekday.3": "四",
+  "weekday.4": "五", "weekday.5": "六", "weekday.6": "日",
+  "month.1": "1", "month.2": "2", "month.3": "3", "month.4": "4", "month.5": "5", "month.6": "6",
+  "month.7": "7", "month.8": "8", "month.9": "9", "month.10": "10", "month.11": "11", "month.12": "12",
+
+  "fmt.date_short": "{m:02d}/{d:02d} ({wd})",
+  "fmt.date_long": "{y}-{m:02d}-{d:02d} ({wd})",
+  "fmt.time12": "0",
+  "fmt.price": "NT${n}",
+  "fmt.price_suffix": " NT${n}",
+  "fmt.price_quote": "現場報價",
+
+  "btn.book": "我要預約",
+  "btn.my": "我的預約",
+  "btn.cancel": "取消",
+  "btn.confirm": "確認預約",
+  "btn.reselect_date": "重選日期",
+  "btn.reselect_slot": "重選時段",
+  "btn.book_now": "立即預約",
+  "btn.help": "使用說明",
+  "btn.lang_en": "English",
+  "btn.lang_zh": "中文",
+
+  "menu.welcome": "歡迎來到 {shop}！請選擇您需要的服務：",
+  "help.text": "您可以這樣跟我說：\n• 我要預約\n• 我的預約（查詢或取消）\n• 取消（離開目前操作）\n• English（切換成英文）\n也可以直接點選下方按鈕。",
+  "hint": "不太確定您的意思，請點選下方按鈕，或輸入「我要預約」。",
+  "lang.switched": "好的，之後會用中文回覆您。",
+
+  "service.title": "【{shop}｜選擇服務】",
+  "service.prompt": "請點選下方要預約的項目：",
+  "service.line": "• {name}（{minutes} 分鐘{price}）",
+  "service.not_found": "找不到此服務項目，請從下方按鈕重新選擇：",
+
+  "date.none": "目前未來開放區間內沒有可預約的營業日，請稍後再試或聯絡店家。",
+  "date.prompt": "已選服務：{service}（{minutes} 分鐘）\n請選擇預約日期：",
+  "date.bad_format": "日期格式不正確，請點選下方日期按鈕（或輸入 YYYY-MM-DD）：",
+  "date.out_of_range": "僅開放預約今日起 {days} 天內的日期，請重新選擇：",
+  "date.closed": "{date} 為公休日，請選擇其他日期：",
+
+  "slot.none": "{date} 已無可預約時段，請選擇其他日期：",
+  "slot.prompt": "服務：{service}\n日期：{date}\n請選擇預約時段：{extra}",
+  "slot.extra": "\n（共 {total} 個時段，按鈕顯示前 11 個，也可直接輸入 HH:MM）",
+  "slot.invalid": "此時段不可預約或格式不符，請從目前可用時段重新選擇：",
+  "slot.taken": "抱歉，{date} {time} 剛剛已被他人搶先預約，請改選其他時段：",
+
+  "confirm.alt": "請確認預約：{service} {date} {start}-{end}",
+  "confirm.title": "{shop}｜確認預約",
+  "confirm.service": "服務項目：{service}",
+  "confirm.date": "預約日期：{date}",
+  "confirm.time": "預約時段：{start} - {end}（{minutes} 分鐘）",
+  "confirm.price": "參考費用：{price}",
+  "confirm.hint": "請點選「確認預約」完成預約，或點選「取消」。",
+
+  "done.alt": "預約成功！編號 {id}（{date} {start}）",
+  "done.title": "{shop}｜預約成功",
+  "done.id": "預約編號：{id}",
+  "done.service": "服務項目：{service}",
+  "done.time": "預約時間：{when}",
+  "done.hint": "如需取消，請輸入「我的預約」。",
+
+  "my.empty": "您目前沒有進行中的預約。",
+  "my.title": "【您的預約紀錄】",
+  "my.line": "• {id}｜{when}｜{service}",
+  "my.hint": "\n點選下方按鈕可直接取消對應預約：",
+  "my.cancel_label": "取消 {md} {start}",
+  "my.cancel_display": "取消 {id}",
+
+  "cancel.done": "已為您取消預約：\n• 編號：{id}\n• 項目：{service}\n• 原訂時間：{when}",
+  "cancel.not_found": "找不到屬於您的預約編號 {id}。",
+
+  "flow.expired": "操作已逾時或無效，請重新輸入「我要預約」。",
+  "flow.aborted": "已取消本次預約操作。需要時隨時輸入「我要預約」。",
+
+  "reminder": "【{shop} 預約提醒】\n提醒您即將到來的預約：\n• 預約編號：{id}\n• 服務項目：{service}\n• 時間：{when}\n如需異動或取消，請回覆「我的預約」。",
+
+  "owner.subject": "【新預約】{shop}｜{date} {start}",
+  "owner.body": "預約編號：{id}\n客人：{customer}\n服務：{service}（{minutes} 分鐘）\n時段：{date} {start}-{end}"
+}

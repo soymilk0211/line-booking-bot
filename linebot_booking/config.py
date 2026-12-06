@@ -7,11 +7,17 @@ from pathlib import Path
 
 import yaml
 
+from .i18n import SUPPORTED
 from .models import TAIPEI_TZ, WEEKDAY_KEYS, Service, ShopConfig
 
 
 def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
+
+
+def env_bool(key: str, default: bool) -> bool:
+    v = env(key)
+    return default if not v else v.lower() in {"1", "true", "yes", "on"}
 
 
 def now_taipei() -> datetime:
@@ -45,13 +51,22 @@ def load_config(path: str | Path | None = None) -> ShopConfig:
             name=str(s["name"]).strip(),
             duration_minutes=int(s["duration_minutes"]),
             price=int(s.get("price", 0)),
+            name_en=str(s.get("name_en", "")).strip(),
         )
         for s in (raw.get("services") or [])
     )
     if not services:
         raise ValueError("config.yaml 至少需要設定一項 services")
 
+    default_lang = env("DEFAULT_LANGUAGE") or str(raw.get("default_language", "zh_TW"))
+    if default_lang not in SUPPORTED:
+        raise ValueError(f"default_language 不支援：{default_lang!r}（可選 {', '.join(SUPPORTED)}）")
+    auto_detect = env_bool("AUTO_DETECT_LANGUAGE", bool(raw.get("auto_detect_language", True)))
+
     return ShopConfig(
+        shop_name_en=str(raw.get("shop_name_en", "")).strip(),
+        default_lang=default_lang,
+        auto_detect_lang=auto_detect,
         shop_name=str(raw.get("shop_name", "預約系統")).strip(),
         timezone="Asia/Taipei",
         slot_interval_minutes=int(raw.get("slot_interval_minutes", 30)),

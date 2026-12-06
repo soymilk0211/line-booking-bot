@@ -18,6 +18,7 @@ def run_reminders(
     now: datetime | None = None,
     hours_before: float | None = None,
     now_fn: Callable[[], datetime] = now_taipei,
+    lang_of: Callable[[str], str] | None = None,
 ) -> dict:
     """找出距離開始時間 <= hours_before 小時、已確認且尚未提醒的預約，逐一推播提醒並標記已提醒。"""
     current = (now or now_fn()).astimezone(cfg.tz)
@@ -27,7 +28,9 @@ def run_reminders(
     sent_ids: list[str] = []
     failed_ids: list[str] = []
     for booking in targets:
-        msg = messages.reminder_message(cfg.shop_name, booking)
+        lang = lang_of(booking.user_id) if lang_of else cfg.default_lang
+        svc = cfg.get_service(booking.service_id)
+        msg = messages.reminder_message(cfg.shop_label(lang), booking, lang, svc.label(lang) if svc else None)
         ok = line_client.push(booking.user_id, [msg])
         if ok:
             repo.mark_reminded(booking.booking_id, current)

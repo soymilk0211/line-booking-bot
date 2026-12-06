@@ -16,6 +16,10 @@ class Service:
     name: str
     duration_minutes: int
     price: int = 0
+    name_en: str = ""  # 英文顯示名稱；留空則英文介面也顯示 name
+
+    def label(self, lang: str) -> str:
+        return self.name_en if lang == "en" and self.name_en else self.name
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,12 @@ class ShopConfig:
     business_hours: dict[str, tuple[str, str] | None] = field(default_factory=dict)
     closed_dates: frozenset[str] = field(default_factory=frozenset)
     services: tuple[Service, ...] = field(default_factory=tuple)
+    shop_name_en: str = ""
+    default_lang: str = "zh_TW"
+    auto_detect_lang: bool = True
+
+    def shop_label(self, lang: str) -> str:
+        return self.shop_name_en if lang == "en" and self.shop_name_en else self.shop_name
 
     @property
     def tz(self) -> ZoneInfo:
@@ -43,7 +53,7 @@ class ShopConfig:
     def get_service_by_name(self, name: str) -> Service | None:
         target = name.strip()
         for svc in self.services:
-            if svc.name == target or svc.id == target:
+            if svc.name == target or svc.id == target or target.casefold() in (svc.name_en.casefold(), svc.id.casefold()):
                 return svc
         return None
 

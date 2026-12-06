@@ -3,7 +3,7 @@
 **一句話：** 讓美髮、家教、工作室、診所這類小店，用 LINE 官方帳號就能讓客人自己選服務、日期、時段並預約，不必再來回私訊喬時間。Python 3 + FastAPI，不依賴 LINE SDK。
 
 > **資料皆為虛構。** `config.yaml` 的店名、服務、價格，以及 demo 裡的客人（Alice、Bob、Mallory）都是範例。
-> **誠實聲明：** 測試是我自己寫的（27 個，全用 mock／假 worksheet／假 LINE client）。**沒有實測**真實 LINE、Google Sheets、排程服務。
+> **誠實聲明：** 測試是我自己寫的（140 個，全用 mock／假 worksheet／假 LINE client）。**沒有實測**真實 LINE、Google Sheets、排程服務。
 
 ## Demo
 一個指令，不需要任何金鑰與網路（時間固定為 2026-12-07 09:00，輸出每次相同）：
@@ -28,20 +28,61 @@ python -m linebot_booking.demo
   Bot: 預約成功！編號 BK20261207-XXXXXX（2026-12-07 14:00）
 ...
 ```
-demo 涵蓋：完成預約、兩人同時搶同一時段（後者被擋並改選）、查詢／他人無權取消／本人取消、提醒只發一次。
+demo 涵蓋：完成預約、兩人同時搶同一時段（後者被擋並改選）、查詢／他人無權取消／本人取消、提醒只發一次，以及英文客人的完整預約與看不懂時的雙語提示。
 
 ## 功能
 - 對話流程：選服務 → 選日期 → 選時段 → 確認 → 完成（Quick Reply + Flex 訊息的 JSON）。
 - 時段計算：營業時間、固定公休、特定公休日、服務長度、當日已過時段、同時段容量 `capacity`、取消後釋放。
 - 客人可查詢、取消自己的預約；新預約會 push 通知老闆；開始前 N 小時推播提醒。
+- 雙語：客人說中文就回中文、說英文就回英文，可隨時切換（見下）。
 - 儲存層可換：`csv`（預設）、`memory`（測試）、`gsheets`（Google Sheets）。
 - 安全：LINE 簽章驗證（HMAC-SHA256，常數時間比較）、`webhookEventId` 去重、輸入正規表達式驗證、取消需本人、試算表公式注入防護、`/tasks/remind` 未設密鑰時一律 403。
+
+## 雙語支援（中文／English）
+客人用哪種語言，bot 就用哪種語言回覆，不必設定。
+
+```text
+客人  My bookings                     客人  我的預約
+Bot   You have no upcoming bookings.  Bot   您目前沒有進行中的預約。
+      [ Book now ]                          [ 立即預約 ]
+客人  book                            客人  預約
+Bot   Sample Hair Studio | Choose…    Bot   【範例髮廊｜選擇服務】…
+      [ Haircut & Styling ] [ Cancel ]      [ 洗剪造型 ] [ 取消 ]
+```
+
+- **指令**：不分大小寫，容忍空白與結尾標點。例如 `book`、`Book now!`、`my bookings`、`My Booking`、`cancel`、`confirm`、`menu`、`help`、`English`、`中文`。只比對整句，所以「I want to book a table elsewhere」這類一般聊天不會被當成指令。
+- **語言判斷**：優先順序是「客人明確切換」＞「第一句或指令的語言」＞店家預設。含中文字視為中文，純英文視為英文；emoji、數字無法判斷時不改變。LINE 的個人檔案語言**沒有使用**（需另呼叫 profile API，未實作）。
+- **切換**：客人輸入 `English`／`中文`，或點選單上的語言按鈕。切換後固定，不再被自動偵測覆蓋；進行中的預約不會中斷。
+- **店家設定**（`config.yaml`，或環境變數 `DEFAULT_LANGUAGE`、`AUTO_DETECT_LANGUAGE` 覆蓋）：`default_language`（`zh_TW`／`en`）、`auto_detect_language`。設為 `false` 就固定使用預設語言，也不接受切換指令。
+- **英文店名與服務名**：`config.yaml` 的 `shop_name_en`、各服務的 `name_en`；沒填就沿用中文名稱。
+- **格式**：中文 24 小時制（14:00）、英文 AM/PM（2:00 PM）；客人可輸入 `14:00`、`2pm`、`2:30 PM`。金額兩種語言都顯示 `NT$800`。老闆收到的新預約通知使用店家預設語言。
+- **看不懂時**：回一句中文＋一句英文，附「我要預約 Book／我的預約 My bookings／English／中文」按鈕。
+- **新增語言**：在 `linebot_booking/locales/` 複製 `en.json`、改名（如 `ja.json`）並翻譯，key 與 `{佔位符}` 必須與 `zh_TW.json` 完全一致（`tests/test_bilingual.py` 會檢查）。再把 `default_language` 設為該代碼即可當預設語言；但**自動偵測與英文指令字典只內建中、英**，其他語言需自行擴充 `commands.py`／`i18n.detect_lang`。
+- 語言偏好存在記憶體，重啟後會重新偵測；提醒訊息會用客人最後一次使用的語言，若重啟後尚未說話則用預設語言。
+
+### 聽不懂才問語言模型（選用，預設關閉）
+關鍵字與按鈕涵蓋不到的句子（例如「想幫我剪個頭髮，下週」），可以讓一個語言模型**只負責分類意圖**，再交回原本的預約流程。
+
+- **預設關閉**，不設任何東西就完全不會連到任何模型服務。
+- **費用與金鑰由店家自己的帳號負擔**：用 OpenAI 相容的 `/chat/completions` 端點。在環境變數設定：
+  ```bash
+  LLM_FALLBACK_ENABLED=true
+  LLM_BASE_URL=https://api.your-provider.example/v1   # 必須 https
+  LLM_MODEL=your-model-name
+  LLM_API_KEY=your-own-api-key
+  ```
+  缺任何一項啟動時會明確告訴你缺什麼。其他可調參數見 `.env.example`。
+- **只有規則比對失敗、且客人不在預約流程中**才會呼叫。
+- **模型不能回覆客人**：它只能回傳 `{"intent": ..., "lang": ...}`，intent 限 `book / my_bookings / cancel / confirm / menu / help / unknown`。回覆文字一律由本專案的語言檔產生；`cancel` 只會列出客人**自己**的預約讓他點按鈕，不會代為取消，也不會報價或改價。
+- **失敗就退回**：逾時、HTTP 非 2xx、輸出不是合法 JSON 或不在白名單、超過限流，都回雙語提示與按鈕，模型原文不會給客人看。
+- **防護**：送入模型的訊息截斷至 200 字、請求逾時 5 秒、每位客人每分鐘 5 次、全店每分鐘 60 次；固定 system prompt，客人訊息以 JSON 資料傳入；log 只記意圖與錯誤類型，不記訊息內容與金鑰。
+- **測試**：全部用假的 provider 與 `httpx.MockTransport`，**沒有呼叫過任何真實模型服務**；實際回應品質與延遲未驗證，上線前請用你選的模型試幾十句。
 
 ## 怎麼跑
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 27 個測試
+.venv/bin/python -m pytest -q                        # 140 個測試
 .venv/bin/python -m linebot_booking.demo             # 假資料 demo
 
 cp .env.example .env                                 # 填入自己的值；.env 已在 .gitignore
@@ -116,27 +157,59 @@ MIT，見 [LICENSE](LICENSE)。Copyright (c) 2026 soymilk0211。
 **In one line:** an appointment-booking bot for small shops (salons, tutors, studios, clinics) on a LINE Official Account — customers pick a service, date and time slot themselves instead of negotiating in private messages. Python 3 + FastAPI, no LINE SDK required.
 
 > **All data is fictional** (shop name, services, prices and the demo customers Alice/Bob/Mallory).
-> **Honest note:** the 27 tests are written by me and use mocks, a fake worksheet and a fake LINE client. **Real LINE, Google Sheets and schedulers were NOT tested.**
+> **Honest note:** the 140 tests are written by me and use mocks, a fake worksheet and a fake LINE client. **Real LINE, Google Sheets and schedulers were NOT tested.**
 
 ## Demo
 One command, no secrets, no network (time is pinned to 2026-12-07 09:00 so output is reproducible):
 ```bash
 python -m linebot_booking.demo
 ```
-Full output: [docs/demo-output.txt](docs/demo-output.txt). It covers a complete booking, two users racing for the same slot (the loser is told and re-prompted), listing / unauthorized cancel / owner cancel, and reminders being sent exactly once.
+Full output: [docs/demo-output.txt](docs/demo-output.txt). It covers a complete booking, two users racing for the same slot (the loser is told and re-prompted), listing / unauthorized cancel / owner cancel, reminders being sent exactly once, and an English-speaking customer plus the bilingual "didn't catch that" hint.
 
 ## Features
 - Conversation flow: service → date → time slot → confirm → done (Quick Reply and Flex message JSON).
 - Slot engine: business hours, weekly and one-off closures, service duration, past slots today, per-slot `capacity`, cancelled bookings free the slot.
 - Customers can list/cancel their own bookings; the owner gets a push on new bookings; reminders N hours before start.
+- Bilingual: replies in Chinese or English to match the customer, switchable any time (see below).
 - Pluggable storage: `csv` (default), `memory` (tests), `gsheets` (Google Sheets).
 - Security: LINE signature check (HMAC-SHA256, constant-time compare), `webhookEventId` de-duplication, strict input validation, ownership check on cancel, spreadsheet formula-injection guard, `/tasks/remind` returns 403 when `TASK_SECRET` is unset.
+
+## Bilingual (Chinese / English)
+The bot answers in whatever language the customer writes — no setup needed.
+
+- **Commands** are case-insensitive and tolerate extra spaces and trailing punctuation: `book`, `Book now!`, `my bookings`, `My Booking`, `cancel`, `confirm`, `menu`, `help`, `English`, `中文`. Only whole messages match, so chat like "I want to book a table elsewhere" is not treated as a command.
+- **Language choice** priority: explicit switch > language of the first message or command > shop default. Text with Chinese characters counts as Chinese, plain Latin text as English; emoji and digits change nothing. LINE profile language is **not used** (it would need an extra profile API call; not implemented).
+- **Switching:** customers send `English` or `中文`, or tap the language button. An explicit choice sticks and never gets overridden; a booking in progress is not interrupted.
+- **Shop settings** (`config.yaml`, overridable with `DEFAULT_LANGUAGE` / `AUTO_DETECT_LANGUAGE`): `default_language` (`zh_TW` or `en`) and `auto_detect_language`. Set it to `false` to lock the default language and ignore switch commands.
+- **English names:** `shop_name_en` and per-service `name_en` in `config.yaml` (falls back to the Chinese name).
+- **Formats:** 24-hour time in Chinese (14:00), AM/PM in English (2:00 PM); customers may type `14:00`, `2pm` or `2:30 PM`. Prices show as `NT$800` in both. Owner notifications use the shop's default language.
+- **Unrecognized input** gets one Chinese and one English sentence plus buttons (Book / My bookings / English / 中文).
+- **Adding a language:** copy `linebot_booking/locales/en.json` to e.g. `ja.json`, translate it, keep keys and `{placeholders}` identical to `zh_TW.json` (`tests/test_bilingual.py` checks this), then set it as `default_language`. Auto-detection and the command dictionary only ship with Chinese and English; extend `commands.py` / `i18n.detect_lang` for others.
+- Language preferences live in memory: after a restart the language is detected again; reminders use the customer's last known language, or the shop default.
+
+### Ask a language model only when confused (optional, off by default)
+For phrases keywords can't catch ("could I get a trim next week?"), a model can **classify the intent only**; the normal booking flow does the rest.
+
+- **Off by default.** With no settings, nothing ever contacts a model service.
+- **Your own key, your own bill:** any OpenAI-compatible `/chat/completions` endpoint:
+  ```bash
+  LLM_FALLBACK_ENABLED=true
+  LLM_BASE_URL=https://api.your-provider.example/v1   # must be https
+  LLM_MODEL=your-model-name
+  LLM_API_KEY=your-own-api-key
+  ```
+  A missing value stops startup with a message naming it. More knobs are in `.env.example`.
+- Called **only when rules fail and the customer is not mid-booking**.
+- **The model never replies to customers.** It may only return `{"intent": ..., "lang": ...}` with intent in `book / my_bookings / cancel / confirm / menu / help / unknown`. All reply text comes from the locale files; `cancel` merely lists the customer's **own** bookings with buttons — it never cancels, quotes or changes prices.
+- **Any failure falls back** to the bilingual hint: timeout, non-2xx, invalid JSON or off-whitelist output, rate limit. Raw model text is never shown.
+- **Guards:** input cut to 200 characters, 5 s timeout, 5 calls/min per customer and 60/min per shop, fixed system prompt with the message passed as JSON data, logs record only intent and error type.
+- **Tests** use a fake provider and `httpx.MockTransport` only; **no real model service was ever called**. Real-world accuracy and latency are unverified — try a few dozen phrases with your model before going live.
 
 ## Run it
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                        # 27 tests
+.venv/bin/python -m pytest -q                        # 140 tests
 .venv/bin/python -m linebot_booking.demo             # fictional-data demo
 
 cp .env.example .env                                 # fill in your own values; .env is git-ignored

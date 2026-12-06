@@ -12,6 +12,7 @@ from fastapi import APIRouter, FastAPI, Header, HTTPException, Query, Request
 
 from .config import env, load_config, now_taipei
 from .flow import BookingFlow
+from .llm_fallback import build_classifier_from_env
 from .line_client import LineMessagingClient, parse_line_events, verify_line_signature
 from .models import ShopConfig
 from .reminder import run_reminders
@@ -76,10 +77,9 @@ def create_booking_router(
                 while len(seen_events) > 2000:
                     seen_events.popitem(last=False)
             try:
-                if standalone_menu:
-                    msgs = booking_flow.handle_standalone(user_id, text_or_data)
-                else:
-                    msgs = booking_flow.try_handle(user_id, text_or_data)
+                # 放到執行緒：儲存層與（開啟時）語言模型呼叫都是同步阻塞的
+                handler = booking_flow.handle_standalone if standalone_menu else booking_flow.try_handle
+                msgs = await asyncio.to_thread(handler, user_id, text_or_data)
                 if msgs and reply_token:
                     await asyncio.to_thread(line_client.reply, reply_token, msgs)
                     handled += 1
@@ -103,6 +103,7 @@ def create_booking_router(
             cfg=cfg,
             hours_before=hours_before,
             now_fn=booking_flow.now_fn,
+            lang_of=booking_flow.lang_of,
         )
         return {"ok": True, **result}
 
@@ -122,7 +123,7 @@ def create_app(
     shop_cfg = cfg or load_config(config_path)
     booking_repo = repo or build_repo()
     client = line_client or LineMessagingClient()
-    booking_flow = flow or BookingFlow(cfg=shop_cfg, repo=booking_repo, line_client=client, now_fn=now_taipei)
+    booking_flow = flow or BookingFlow(cfg=shop_cfg, repo=booking_repo, line_client=client, now_fn=now_taipei, llm=build_classifier_from_env())
 
     app = FastAPI(title=f"{shop_cfg.shop_name} LINE Booking")
     app.state.cfg = shop_cfg

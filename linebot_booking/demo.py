@@ -56,6 +56,11 @@ def main() -> None:
         for m in flow.try_handle(uid, text, user_name=name) or [{"text": "(與預約無關，交回其他客服流程)"}]:
             print(f"  Bot: {_render(m)}")
 
+    def say_standalone(uid: str, text: str) -> None:
+        print(f"[{uid}] > {_mask(text)}")
+        for m in flow.handle_standalone(uid, text):
+            print(f"  Bot: {_render(m)}")
+
     def quiet(uid: str, steps: list[str]) -> None:
         for t in steps:
             flow.try_handle(uid, t)
@@ -87,6 +92,14 @@ def main() -> None:
         flow.try_handle("U_BOB", t)
     print("  第一次：", run_reminders(repo, flow.line_client, cfg, now=NOW, hours_before=24)["sent"], "則")
     print("  第二次：", run_reminders(repo, flow.line_client, cfg, now=NOW, hours_before=24)["sent"], "則")
+
+    print("\n=== 情境 5：English 客人（自動偵測語言、英文指令、12 小時制） ===")
+    for t in ["My Bookings", "BOOK", "haircut & styling", "book:date:2026-12-07", "3pm", "Confirm"]:
+        say_standalone("U_CARL", t)
+
+    print("\n=== 情境 6：看不懂時的雙語提示，以及語言切換 ===")
+    for t in ["asdfgh", "中文", "我的預約"]:
+        say_standalone("U_CARL", t)
 
 
 if __name__ == "__main__":

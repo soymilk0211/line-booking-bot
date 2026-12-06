@@ -23,14 +23,37 @@
 
 === 情境 3：查詢、他人無權取消、本人取消 ===
 [U_ALICE] > 我的預約
-  Bot: 【您的預約紀錄】 ⏎ • BK20261207-XXXXXX｜2026-12-07 14:00-15:00｜洗剪造型 ⏎  ⏎ 點選下方按鈕可直接取消對應預約：  選項：取消 12-07 14:00
+  Bot: 【您的預約紀錄】 ⏎ • BK20261207-XXXXXX｜2026-12-07 (一) 14:00-15:00｜洗剪造型 ⏎  ⏎ 點選下方按鈕可直接取消對應預約：  選項：取消 12-07 14:00
 [U_MALLORY] > book:cancel:BK20261207-XXXXXX
   Bot: 找不到屬於您的預約編號 BK20261207-XXXXXX。
 [U_ALICE] > book:cancel:BK20261207-XXXXXX
-  Bot: 已為您取消預約： ⏎ • 編號：BK20261207-XXXXXX ⏎ • 項目：洗剪造型 ⏎ • 原訂時間：2026-12-07 14:00
+  Bot: 已為您取消預約： ⏎ • 編號：BK20261207-XXXXXX ⏎ • 項目：洗剪造型 ⏎ • 原訂時間：2026-12-07 (一) 14:00-15:00
 
 === 情境 4：預約前提醒排程（只提醒一次） ===
   [通知老闆] 【新預約】範例髮廊（虛構）｜2026-12-07 16:00
-  [推播給 U_BOB] 【範例髮廊（虛構） 預約提醒】 ⏎ 提醒您即將到來的預約： ⏎ • 預約編號：BK20261207-XXXXXX ⏎ • 服務項目：頭皮舒壓護理 ⏎ • 時間：2026-12-07 16:00-16:45 ⏎ 如需異動或取消，請回覆「我的預約」。
+  [推播給 U_BOB] 【範例髮廊（虛構） 預約提醒】 ⏎ 提醒您即將到來的預約： ⏎ • 預約編號：BK20261207-XXXXXX ⏎ • 服務項目：頭皮舒壓護理 ⏎ • 時間：2026-12-07 (一) 16:00-16:45 ⏎ 如需異動或取消，請回覆「我的預約」。
   第一次： 1 則
   第二次： 0 則
+
+=== 情境 5：English 客人（自動偵測語言、英文指令、12 小時制） ===
+[U_CARL] > My Bookings
+  Bot: You have no upcoming bookings.  選項：Book now
+[U_CARL] > BOOK
+  Bot: Sample Hair Studio (fictional) | Choose a service ⏎ Tap the service you'd like to book: ⏎ • Haircut & Styling (60 min · NT$800) ⏎ • Hair Coloring (120 min · NT$2500) ⏎ • Scalp Treatment (45 min · NT$1200)  選項：Haircut & Styling / Hair Coloring / Scalp Treatment / Cancel
+[U_CARL] > haircut & styling
+  Bot: Service: Haircut & Styling (60 min) ⏎ Pick a date:  選項：Mon, Dec 7 / Wed, Dec 9 / Thu, Dec 10 / Fri, Dec 11 / Sat, Dec 12 / Sun, Dec 13 …
+[U_CARL] > book:date:2026-12-07
+  Bot: Service: Haircut & Styling ⏎ Date: Mon, Dec 7, 2026 ⏎ Pick a time: ⏎ (16 times available. The first 11 are shown; you can also type a time like 2:30 PM.)  選項：10:00 AM / 10:30 AM / 11:00 AM / 11:30 AM / 12:00 PM / 12:30 PM …
+[U_CARL] > 3pm
+  Bot: Please confirm: Haircut & Styling, Mon, Dec 7, 2026, 3:00 PM - 4:00 PM  選項：Confirm / Change time / Cancel
+[U_CARL] > Confirm
+  [通知老闆] 【新預約】範例髮廊（虛構）｜2026-12-07 15:00
+  Bot: You're booked! Ref BK20261207-XXXXXX (2026-12-07, 3:00 PM)
+
+=== 情境 6：看不懂時的雙語提示，以及語言切換 ===
+[U_CARL] > asdfgh
+  Bot: 不太確定您的意思，請點選下方按鈕，或輸入「我要預約」。 ⏎ Sorry, I didn't catch that. Tap a button below, or type "book".  選項：我要預約 Book / 我的預約 My bookings / English / 中文
+[U_CARL] > 中文
+  Bot: 好的，之後會用中文回覆您。  選項：我要預約 / 我的預約
+[U_CARL] > 我的預約
+  Bot: 【您的預約紀錄】 ⏎ • BK20261207-XXXXXX｜2026-12-07 (一) 15:00-16:00｜洗剪造型 ⏎  ⏎ 點選下方按鈕可直接取消對應預約：  選項：取消 12-07 15:00

@@ -1,15 +1,13 @@
-"""LINE Quick Reply 與 Flex Message JSON 組裝器（不依賴 LINE SDK）。"""
+"""LINE Quick Reply 與 Flex Message JSON 組裝器（不依賴 LINE SDK）。文案全在 locales/*.json。"""
 from __future__ import annotations
 
 from datetime import date
+from typing import Callable
 
+from .i18n import DEFAULT_LANG, fmt_date, fmt_price, fmt_time, t
 from .models import Booking, Service
 
-WEEKDAY_ZH = ("一", "二", "三", "四", "五", "六", "日")
-
-
-def format_date_zh(d: date) -> str:
-    return f"{d.strftime('%m/%d')} ({WEEKDAY_ZH[d.weekday()]})"
+NameOf = Callable[[Booking], str]
 
 
 def _quick_reply_postback(label: str, data: str, display_text: str | None = None) -> dict:
@@ -23,6 +21,11 @@ def _quick_reply_postback(label: str, data: str, display_text: str | None = None
     return {"type": "action", "action": action}
 
 
+def _btn(lang: str, key: str, data: str) -> dict:
+    label = t(lang, key)
+    return _quick_reply_postback(label, data, label)
+
+
 def text_message(text: str, quick_reply_items: list[dict] | None = None) -> dict:
     msg: dict = {"type": "text", "text": text[:5000]}
     if quick_reply_items:
@@ -30,74 +33,97 @@ def text_message(text: str, quick_reply_items: list[dict] | None = None) -> dict
     return msg
 
 
-def menu_message(shop_name: str) -> dict:
+def _main_buttons(lang: str) -> list[dict]:
+    return [_btn(lang, "btn.book", "book:start"), _btn(lang, "btn.my", "book:my")]
+
+
+def when_text(date_str: str, start: str, end: str, lang: str) -> str:
+    return f"{fmt_date(date.fromisoformat(date_str), lang, long=True)} {fmt_time(start, lang)}-{fmt_time(end, lang)}"
+
+
+def menu_message(shop_name: str, lang: str = DEFAULT_LANG) -> dict:
     return text_message(
-        f"歡迎來到 {shop_name}！請選擇您需要的服務：",
-        [
-            _quick_reply_postback("我要預約", "book:start", "我要預約"),
-            _quick_reply_postback("我的預約", "book:my", "我的預約"),
-        ],
+        t(lang, "menu.welcome", shop=shop_name),
+        _main_buttons(lang) + [_btn(lang, "btn.help", "book:help"), _lang_button(lang)],
     )
 
 
-def service_selection_message(shop_name: str, services: tuple[Service, ...]) -> dict:
-    lines = [f"【{shop_name}｜選擇服務】", "請點選下方要預約的項目："]
+def _lang_button(lang: str) -> dict:
+    """切換語言的按鈕：顯示「另一種」語言。"""
+    return _btn(lang, "btn.lang_zh", "lang:zh_TW") if lang == "en" else _btn(lang, "btn.lang_en", "lang:en")
+
+
+def help_message(lang: str = DEFAULT_LANG) -> dict:
+    return text_message(t(lang, "help.text"), _main_buttons(lang) + [_lang_button(lang)])
+
+
+def unknown_message() -> dict:
+    """看不懂時的雙語提示（一句中文＋一句英文）與按鈕。"""
+    zh, en = "zh_TW", "en"
+    items = [
+        _quick_reply_postback(f"{t(zh, 'btn.book')} Book", "book:start", t(zh, "btn.book")),
+        _quick_reply_postback(f"{t(zh, 'btn.my')} My bookings", "book:my", t(zh, "btn.my")),
+        _btn(zh, "btn.lang_en", "lang:en"),
+        _btn(en, "btn.lang_zh", "lang:zh_TW"),
+    ]
+    return text_message(f"{t(zh, 'hint')}\n{t(en, 'hint')}", items)
+
+
+def language_switched_message(lang: str) -> dict:
+    return text_message(t(lang, "lang.switched"), _main_buttons(lang))
+
+
+def service_selection_message(shop_name: str, services: tuple[Service, ...], lang: str = DEFAULT_LANG) -> dict:
+    lines = [t(lang, "service.title", shop=shop_name), t(lang, "service.prompt")]
     items: list[dict] = []
     for svc in services[:12]:
-        price_str = f" NT${svc.price}" if svc.price else ""
-        lines.append(f"• {svc.name}（{svc.duration_minutes} 分鐘{price_str}）")
+        price = t(lang, "fmt.price_suffix", n=svc.price) if svc.price else ""
+        lines.append(t(lang, "service.line", name=svc.label(lang), minutes=svc.duration_minutes, price=price))
         items.append(
             _quick_reply_postback(
-                label=f"{svc.name}",
+                label=svc.label(lang),
                 data=f"book:service:{svc.id}",
-                display_text=svc.name,
+                display_text=svc.label(lang),
             )
         )
-    items.append(_quick_reply_postback("取消", "book:abort", "取消"))
+    items.append(_btn(lang, "btn.cancel", "book:abort"))
     return text_message("\n".join(lines), items)
 
 
-def date_selection_message(service: Service, dates: list[date]) -> dict:
+def date_selection_message(service: Service, dates: list[date], lang: str = DEFAULT_LANG) -> dict:
     if not dates:
-        return text_message(f"目前未來開放區間內沒有可預約的營業日，請稍後再試或聯絡店家。")
+        return text_message(t(lang, "date.none"))
     items = [
         _quick_reply_postback(
-            label=format_date_zh(d),
+            label=fmt_date(d, lang),
             data=f"book:date:{d.isoformat()}",
             display_text=d.isoformat(),
         )
         for d in dates[:12]
     ]
-    items.append(_quick_reply_postback("取消", "book:abort", "取消"))
+    items.append(_btn(lang, "btn.cancel", "book:abort"))
     return text_message(
-        f"已選服務：{service.name}（{service.duration_minutes} 分鐘）\n請選擇預約日期：",
+        t(lang, "date.prompt", service=service.label(lang), minutes=service.duration_minutes),
         items,
     )
 
 
-def slot_selection_message(service: Service, target_date: date, slots: list[str]) -> dict:
-    date_label = f"{target_date.isoformat()} ({WEEKDAY_ZH[target_date.weekday()]})"
+def slot_selection_message(service: Service, target_date: date, slots: list[str], lang: str = DEFAULT_LANG) -> dict:
+    date_label = fmt_date(target_date, lang, long=True)
     if not slots:
         return text_message(
-            f"{date_label} 已無可預約時段，請選擇其他日期：",
-            [
-                _quick_reply_postback("重選日期", "book:back:date", "重選日期"),
-                _quick_reply_postback("取消", "book:abort", "取消"),
-            ],
+            t(lang, "slot.none", date=date_label),
+            [_btn(lang, "btn.reselect_date", "book:back:date"), _btn(lang, "btn.cancel", "book:abort")],
         )
     items = [
-        _quick_reply_postback(
-            label=s,
-            data=f"book:slot:{s}",
-            display_text=s,
-        )
+        _quick_reply_postback(label=fmt_time(s, lang), data=f"book:slot:{s}", display_text=fmt_time(s, lang))
         for s in slots[:11]
     ]
-    items.append(_quick_reply_postback("重選日期", "book:back:date", "重選日期"))
-    items.append(_quick_reply_postback("取消", "book:abort", "取消"))
-    extra = f"\n（共 {len(slots)} 個時段，按鈕顯示前 11 個，也可直接輸入 HH:MM）" if len(slots) > 11 else ""
+    items.append(_btn(lang, "btn.reselect_date", "book:back:date"))
+    items.append(_btn(lang, "btn.cancel", "book:abort"))
+    extra = t(lang, "slot.extra", total=len(slots)) if len(slots) > 11 else ""
     return text_message(
-        f"服務：{service.name}\n日期：{date_label}\n請選擇預約時段：{extra}",
+        t(lang, "slot.prompt", service=service.label(lang), date=date_label, extra=extra),
         items,
     )
 
@@ -108,19 +134,22 @@ def confirm_booking_message(
     target_date: date,
     start_time: str,
     end_time: str,
+    lang: str = DEFAULT_LANG,
 ) -> dict:
-    date_label = f"{target_date.isoformat()} ({WEEKDAY_ZH[target_date.weekday()]})"
-    price_str = f"NT${service.price}" if service.price else "現場報價"
+    date_label = fmt_date(target_date, lang, long=True)
+    start, end = fmt_time(start_time, lang), fmt_time(end_time, lang)
+    price_str = fmt_price(service.price, lang) if service.price else t(lang, "fmt.price_quote")
+    confirm_label, cancel_label = t(lang, "btn.confirm"), t(lang, "btn.cancel")
     return {
         "type": "flex",
-        "altText": f"請確認預約：{service.name} {date_label} {start_time}-{end_time}",
+        "altText": t(lang, "confirm.alt", service=service.label(lang), date=date_label, start=start, end=end),
         "contents": {
             "type": "bubble",
             "header": {
                 "type": "box",
                 "layout": "vertical",
                 "contents": [
-                    {"type": "text", "text": f"{shop_name}｜確認預約", "weight": "bold", "size": "md"}
+                    {"type": "text", "text": t(lang, "confirm.title", shop=shop_name), "weight": "bold", "size": "md"}
                 ],
             },
             "body": {
@@ -128,10 +157,10 @@ def confirm_booking_message(
                 "layout": "vertical",
                 "spacing": "sm",
                 "contents": [
-                    {"type": "text", "text": f"服務項目：{service.name}", "wrap": True},
-                    {"type": "text", "text": f"預約日期：{date_label}", "wrap": True},
-                    {"type": "text", "text": f"預約時段：{start_time} - {end_time}（{service.duration_minutes} 分鐘）", "wrap": True},
-                    {"type": "text", "text": f"參考費用：{price_str}", "wrap": True},
+                    {"type": "text", "text": t(lang, "confirm.service", service=service.label(lang)), "wrap": True},
+                    {"type": "text", "text": t(lang, "confirm.date", date=date_label), "wrap": True},
+                    {"type": "text", "text": t(lang, "confirm.time", start=start, end=end, minutes=service.duration_minutes), "wrap": True},
+                    {"type": "text", "text": t(lang, "confirm.price", price=price_str), "wrap": True},
                 ],
             },
             "footer": {
@@ -142,47 +171,38 @@ def confirm_booking_message(
                     {
                         "type": "button",
                         "style": "primary",
-                        "action": {
-                            "type": "postback",
-                            "label": "確認預約",
-                            "data": "book:confirm",
-                            "displayText": "確認預約",
-                        },
+                        "action": {"type": "postback", "label": confirm_label, "data": "book:confirm", "displayText": confirm_label},
                     },
                     {
                         "type": "button",
                         "style": "secondary",
-                        "action": {
-                            "type": "postback",
-                            "label": "取消",
-                            "data": "book:abort",
-                            "displayText": "取消",
-                        },
+                        "action": {"type": "postback", "label": cancel_label, "data": "book:abort", "displayText": cancel_label},
                     },
                 ],
             },
         },
         "quickReply": {
             "items": [
-                _quick_reply_postback("確認預約", "book:confirm", "確認預約"),
-                _quick_reply_postback("重選時段", "book:back:slot", "重選時段"),
-                _quick_reply_postback("取消", "book:abort", "取消"),
+                _btn(lang, "btn.confirm", "book:confirm"),
+                _btn(lang, "btn.reselect_slot", "book:back:slot"),
+                _btn(lang, "btn.cancel", "book:abort"),
             ]
         },
     }
 
 
-def booking_done_message(shop_name: str, booking: Booking) -> dict:
+def booking_done_message(shop_name: str, booking: Booking, lang: str = DEFAULT_LANG, service_name: str | None = None) -> dict:
+    when = when_text(booking.date_str, booking.start_time, booking.end_time, lang)
     return {
         "type": "flex",
-        "altText": f"預約成功！編號 {booking.booking_id}（{booking.date_str} {booking.start_time}）",
+        "altText": t(lang, "done.alt", id=booking.booking_id, date=booking.date_str, start=fmt_time(booking.start_time, lang)),
         "contents": {
             "type": "bubble",
             "header": {
                 "type": "box",
                 "layout": "vertical",
                 "contents": [
-                    {"type": "text", "text": f"{shop_name}｜預約成功", "weight": "bold", "size": "md", "color": "#1DB446"}
+                    {"type": "text", "text": t(lang, "done.title", shop=shop_name), "weight": "bold", "size": "md", "color": "#1DB446"}
                 ],
             },
             "body": {
@@ -190,54 +210,60 @@ def booking_done_message(shop_name: str, booking: Booking) -> dict:
                 "layout": "vertical",
                 "spacing": "sm",
                 "contents": [
-                    {"type": "text", "text": f"預約編號：{booking.booking_id}", "weight": "bold", "wrap": True},
-                    {"type": "text", "text": f"服務項目：{booking.service_name}", "wrap": True},
-                    {"type": "text", "text": f"預約時間：{booking.date_str} {booking.start_time}-{booking.end_time}", "wrap": True},
-                    {"type": "text", "text": "如需取消，請輸入「我的預約」。", "size": "xs", "color": "#666666", "wrap": True},
+                    {"type": "text", "text": t(lang, "done.id", id=booking.booking_id), "weight": "bold", "wrap": True},
+                    {"type": "text", "text": t(lang, "done.service", service=service_name or booking.service_name), "wrap": True},
+                    {"type": "text", "text": t(lang, "done.time", when=when), "wrap": True},
+                    {"type": "text", "text": t(lang, "done.hint"), "size": "xs", "color": "#666666", "wrap": True},
                 ],
             },
         },
     }
 
 
-def my_bookings_message(bookings: list[Booking]) -> dict:
+def my_bookings_message(bookings: list[Booking], lang: str = DEFAULT_LANG, name_of: NameOf | None = None) -> dict:
     if not bookings:
-        return text_message(
-            "您目前沒有進行中的預約。",
-            [_quick_reply_postback("立即預約", "book:start", "我要預約")],
-        )
-    lines = ["【您的預約紀錄】"]
+        return text_message(t(lang, "my.empty"), [_btn(lang, "btn.book_now", "book:start")])
+    name_of = name_of or (lambda b: b.service_name)
+    lines = [t(lang, "my.title")]
     items: list[dict] = []
     for b in bookings[:10]:
-        lines.append(f"• {b.booking_id}｜{b.date_str} {b.start_time}-{b.end_time}｜{b.service_name}")
+        when = when_text(b.date_str, b.start_time, b.end_time, lang)
+        lines.append(t(lang, "my.line", id=b.booking_id, when=when, service=name_of(b)))
         items.append(
             _quick_reply_postback(
-                label=f"取消 {b.date_str[5:]} {b.start_time}",
+                label=t(lang, "my.cancel_label", md=b.date_str[5:], start=fmt_time(b.start_time, lang)),
                 data=f"book:cancel:{b.booking_id}",
-                display_text=f"取消 {b.booking_id}",
+                display_text=t(lang, "my.cancel_display", id=b.booking_id),
             )
         )
-    lines.append("\n點選下方按鈕可直接取消對應預約：")
+    lines.append(t(lang, "my.hint"))
     return text_message("\n".join(lines), items)
 
 
-def reminder_message(shop_name: str, booking: Booking) -> dict:
+def reminder_message(shop_name: str, booking: Booking, lang: str = DEFAULT_LANG, service_name: str | None = None) -> dict:
     return text_message(
-        f"【{shop_name} 預約提醒】\n"
-        f"提醒您即將到來的預約：\n"
-        f"• 預約編號：{booking.booking_id}\n"
-        f"• 服務項目：{booking.service_name}\n"
-        f"• 時間：{booking.date_str} {booking.start_time}-{booking.end_time}\n"
-        f"如需異動或取消，請回覆「我的預約」。"
+        t(
+            lang,
+            "reminder",
+            shop=shop_name,
+            id=booking.booking_id,
+            service=service_name or booking.service_name,
+            when=when_text(booking.date_str, booking.start_time, booking.end_time, lang),
+        )
     )
 
 
-def owner_new_booking_text(shop_name: str, booking: Booking) -> tuple[str, str]:
-    subject = f"【新預約】{shop_name}｜{booking.date_str} {booking.start_time}"
-    body = (
-        f"預約編號：{booking.booking_id}\n"
-        f"客人：{booking.user_name or booking.user_id}\n"
-        f"服務：{booking.service_name}（{booking.duration_minutes} 分鐘）\n"
-        f"時段：{booking.date_str} {booking.start_time}-{booking.end_time}"
+def owner_new_booking_text(shop_name: str, booking: Booking, lang: str = DEFAULT_LANG) -> tuple[str, str]:
+    subject = t(lang, "owner.subject", shop=shop_name, date=booking.date_str, start=booking.start_time)
+    body = t(
+        lang,
+        "owner.body",
+        id=booking.booking_id,
+        customer=booking.user_name or booking.user_id,
+        service=booking.service_name,
+        minutes=booking.duration_minutes,
+        date=booking.date_str,
+        start=booking.start_time,
+        end=booking.end_time,
     )
     return subject, body
